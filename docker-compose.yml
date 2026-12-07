@@ -1,0 +1,18 @@
+services:
+  snowwar:
+    build: .
+    container_name: snowwar-engine
+    restart: unless-stopped
+    ports:
+      - "25058:8000"
+    volumes:
+      - ./data:/data
+      - ./app:/app
+    environment:
+      - DB_PATH=/data/snowwar.db
+      - GAME_SECRET=fun2027
+      - ADMIN_SECRET=admin1738
+      - COOLDOWN_MINUTES=15
+      - AUTO_CONFIRM_MINUTES=30
+      - MAX_SPEED_KMH=25
+      - WARN_CLAIM_DISTANCE_M=200

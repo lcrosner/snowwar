@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050811" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SNOWWAR // TACTICAL HUD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050811;
+      --surface: rgba(13, 20, 36, 0.72);
+      --surface-solid: #0d1424;
+      --surface-2: rgba(26, 38, 66, 0.75);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-bright: rgba(56, 189, 248, 0.45);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ice: #38bdf8;
+      --ice-glow: rgba(56, 189, 248, 0.35);
+      --crimson: #fb7185;
+      --crimson-glow: rgba(251, 113, 133, 0.35);
+      --gold: #fbbf24;
+      --gold-glow: rgba(251, 191, 36, 0.32);
+      --silver: #cbd5e1;
+      --bronze: #d97706;
+      --emerald: #34d399;
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+      --safe-top: env(safe-area-inset-top, 12px);
+      --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-display);
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overscroll-behavior-y: none;
+      user-select: none;
+    }
+
+    /* Ambient Mesh + Interactive Blizzard Canvas */
+    #bg-mesh {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
+        radial-gradient(circle at 85% 28%, rgba(99, 102, 241, 0.11) 0%, transparent 48%),
+        radial-gradient(circle at 50% 95%, rgba(14, 165, 233, 0.12) 0%, transparent 50%),
+        #050811;
+    }
+    #fxCanvas {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    }
+
+    /* Frost Vignette Flash on Hit Confirm */
+    #frostFlash {
+      position: fixed; inset: 0; z-index: 9800; pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle, transparent 42%, rgba(56, 189, 248, 0.55) 100%);
+      box-shadow: inset 0 0 80px rgba(186, 230, 253, 0.8);
+      transition: opacity 0.55s ease-out;
+    }
+    #frostFlash.active { opacity: 1; transition: none; }
+
+    /* Kinetic Login Gate */
+    #login-gate {
+      position: fixed; inset: 0; z-index: 9000;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(5, 8, 17, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .login-card {
+      width: 100%; max-width: 390px;
+      background: linear-gradient(165deg, rgba(19, 29, 52, 0.88), rgba(9, 14, 26, 0.94));
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 28px;
+      padding: 32px 24px;
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      display: flex; flex-direction: column; gap: 16px;
+      animation: cardRise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    @keyframes cardRise {
+      from { opacity: 0; transform: translateY(24px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .login-stagger > * {
+      opacity: 0;
+      animation: itemFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .login-stagger > *:nth-child(1) { animation-delay: 0.06s; }
+    .login-stagger > *:nth-child(2) { animation-delay: 0.12s; }
+    .login-stagger > *:nth-child(3) { animation-delay: 0.18s; }
+    .login-stagger > *:nth-child(4) { animation-delay: 0.24s; }
+    .login-stagger > *:nth-child(5) { animation-delay: 0.30s; }
+    .login-stagger > *:nth-child(6) { animation-delay: 0.36s; }
+    @keyframes itemFade {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hud-kicker {
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+      letter-spacing: 0.22em; text-transform: uppercase; color: var(--ice); text-align: center;
+    }
+    .brand-title {
+      font-size: 2.15rem; font-weight: 800; letter-spacing: 0.1em; text-align: center; line-height: 1;
+      background: linear-gradient(135deg, #ffffff 15%, #bae6fd 55%, #38bdf8 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 18px rgba(56, 189, 248, 0.35));
+    }
+    .field-group { display: flex; flex-direction: column; gap: 6px; }
+    .field-group label {
+      font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted);
+    }
+    input {
+      width: 100%; background: rgba(5, 8, 17, 0.75); border: 1px solid var(--border);
+      color: var(--text); border-radius: 14px; padding: 14px 15px;
+      font-family: var(--font-display); font-size: 1rem; font-weight: 600;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus {
+      border-color: var(--ice);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+    }
+    button {
+      font-family: var(--font-display); font-weight: 700; border: none; border-radius: 14px;
+      cursor: pointer; transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
+    }
+    button:active { transform: scale(0.96); }
+
+    .btn-arena {
+      position: relative; overflow: hidden;
+      background: linear-gradient(135deg, #0284c7 0%, #38bdf8 50%, #7dd3fc 100%);
+      color: #030b17; padding: 15px; font-size: 1rem; font-weight: 800; letter-spacing: 0.04em;
+      box-shadow: 0 10px 26px var(--ice-glow);
+    }
+    .btn-arena::after {
+      content: ""; position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+      transform: skewX(-22deg);
+      animation: sheenSweep 3.4s infinite;
+    }
+    @keyframes sheenSweep {
+      0%, 65% { left: -120%; }
+      100% { left: 160%; }
+    }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+      color: var(--text); padding: 13px; font-size: 0.9rem;
+    }
+    #loginError { color: var(--crimson); font-size: 0.82rem; text-align: center; min-height: 18px; font-weight: 600; }
+
+    /* App Shell */
+    .app-shell {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column; min-height: 100dvh;
+    }
+
+    /* Top Tactical Header */
+    header {
+      position: sticky; top: 0; z-index: 100;
+      padding: calc(10px + var(--safe-top)) 16px 10px;
+      background: rgba(5, 8, 17, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand-lockup { display: flex; align-items: center; gap: 9px; }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--ice);
+      box-shadow: 0 0 10px var(--ice);
+      animation: livePulse 2s infinite;
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    .logo-text {
+      font-weight: 800; font-size: 1.12rem; letter-spacing: 0.12em;
+      background: linear-gradient(90deg, #fff, #bae6fd);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    .user-chip {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 4px 12px 4px 5px; border-radius: 999px;
+      color: var(--text); font-size: 0.82rem; font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+    .avatar-sm {
+      width: 26px; height: 26px; border-radius: 50%; background: #1e293b;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
+      overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .avatar-sm img, .avatar-md img, .avatar-lg img, .avatar-xl img {
+      width: 100%; height: 100%; object-fit: cover;
+    }
+
+    /* Dropdown */
+    .menu-wrap { position: relative; }
+    #navDropdown {
+      position: absolute; right: 0; top: 44px; width: 215px;
+      background: rgba(13, 20, 36, 0.96); backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 18px; padding: 6px;
+      display: none; flex-direction: column; gap: 3px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.75); z-index: 400;
+      transform-origin: top right;
+      animation: dropPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes dropPop {
+      from { opacity: 0; transform: scale(0.92) translateY(-6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    #navDropdown button, #navDropdown a {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; text-align: left; background: transparent;
+      color: var(--text); text-decoration: none; padding: 11px 12px;
+      border-radius: 12px; font-size: 0.86rem; font-weight: 600;
+    }
+    #navDropdown button:hover, #navDropdown a:hover { background: rgba(255,255,255,0.06); }
+
+    /* Main Content */
+    main {
+      flex: 1; width: 100%; max-width: 540px; margin: 0 auto;
+      padding: 14px 16px calc(98px + var(--safe-bottom));
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    /* Incoming Tag Alert Card */
+    #pendingBanner {
+      display: none; flex-direction: column; gap: 12px;
+      background: linear-gradient(145deg, rgba(251, 113, 133, 0.2), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(251, 113, 133, 0.55);
+      border-radius: 20px; padding: 15px 16px;
+      box-shadow: 0 12px 32px rgba(251, 113, 133, 0.22);
+      animation: alertPulse 2.4s infinite;
+    }
+    @keyframes alertPulse {
+      0%, 100% { border-color: rgba(251, 113, 133, 0.55); }
+      50% { border-color: rgba(251, 113, 133, 0.95); }
+    }
+    .alert-header { display: flex; align-items: center; justify-content: space-between; }
+    .alert-tag {
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
+      letter-spacing: 0.14em; color: #fda4af; text-transform: uppercase;
+    }
+    .alert-body { font-size: 0.96rem; font-weight: 700; line-height: 1.35; }
+    .alert-actions { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; }
+    .btn-confirm {
+      background: linear-gradient(135deg, #10b981, #34d399);
+      color: #031911; padding: 11px; font-size: 0.86rem; font-weight: 800;
+    }
+    .btn-contest {
+      background: rgba(251, 113, 133, 0.16); border: 1px solid rgba(251, 113, 133, 0.5);
+      color: #fecdd3; padding: 11px; font-size: 0.86rem;
+    }
+
+    /* Personal Telemetry Strip */
+    .telemetry-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      background: var(--surface); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); border-radius: 18px; padding: 11px 10px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+    .tele-cell { text-align: center; border-right: 1px solid var(--border); }
+    .tele-cell:last-child { border-right: none; }
+    .tele-val { font-family: var(--font-mono); font-size: 1.12rem; font-weight: 800; color: #fff; }
+    .tele-val.ice { color: var(--ice); }
+    .tele-lbl {
+      font-family: var(--font-mono); font-size: 0.64rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-top: 2px;
+    }
+
+    /* Tab Panes */
+    .tab-pane { display: none; flex-direction: column; gap: 16px; }
+    .tab-pane.active { display: flex; animation: paneFade 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes paneFade {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 3D Holographic Podium */
+    .podium-stage {
+      display: grid; grid-template-columns: 1fr 1.16fr 1fr; align-items: end; gap: 9px;
+      padding-top: 10px; perspective: 900px;
+    }
+    .podium-card {
+      position: relative; overflow: hidden;
+      background: var(--surface); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); border-radius: 22px;
+      padding: 14px 8px 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      text-align: center;
+      transform-style: preserve-3d;
+      transition: transform 0.15s ease-out, box-shadow 0.2s;
+      cursor: pointer;
+    }
+    .podium-card::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.22), transparent 65%);
+      opacity: 0.75;
+    }
+    .podium-card.rank-1 {
+      background: linear-gradient(175deg, rgba(251, 191, 36, 0.22) 0%, rgba(13, 20, 36, 0.86) 85%);
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 14px 36px rgba(251, 191, 36, 0.16);
+      padding-top: 20px; padding-bottom: 18px;
+    }
+    .podium-card.rank-2 {
+      background: linear-gradient(175deg, rgba(203, 213, 225, 0.14) 0%, rgba(13, 20, 36, 0.84) 85%);
+      border-color: rgba(203, 213, 225, 0.35);
+    }
+    .podium-card.rank-3 {
+      background: linear-gradient(175deg, rgba(217, 119, 6, 0.16) 0%, rgba(13, 20, 36, 0.84) 85%);
+      border-color: rgba(217, 119, 6, 0.4);
+    }
+    .rank-crown {
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px; letter-spacing: 0.08em;
+    }
+    .rank-1 .rank-crown { background: var(--gold); color: #1c1100; box-shadow: 0 0 14px var(--gold-glow); }
+    .rank-2 .rank-crown { background: var(--silver); color: #090d16; }
+    .rank-3 .rank-crown { background: var(--bronze); color: #fff; }
+
+    .avatar-ring {
+      position: relative; border-radius: 50%; padding: 2px;
+    }
+    .rank-1 .avatar-ring {
+      background: conic-gradient(from 0deg, #fbbf24, #fef08a, #d97706, #fbbf24);
+      animation: spinRing 6s linear infinite;
+    }
+    @keyframes spinRing { to { transform: rotate(360deg); } }
+    .rank-1 .avatar-ring .avatar-lg { animation: spinRing 6s linear infinite reverse; }
+
+    .avatar-lg {
+      width: 52px; height: 52px; border-radius: 50%; background: var(--surface-solid);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 1.05rem; font-weight: 800; overflow: hidden;
+    }
+    .rank-1 .avatar-lg { width: 64px; height: 64px; }
+    .podium-name {
+      font-size: 0.86rem; font-weight: 700; max-width: 100%;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .podium-score {
+      font-family: var(--font-mono); font-size: 1.15rem; font-weight: 800; color: var(--ice);
+    }
+    .rank-1 .podium-score { color: var(--gold); font-size: 1.32rem; }
+
+    /* Section Headers */
+    .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted);
+    }
+
+    /* Roster List with View Transitions */
+    .roster-list { display: flex; flex-direction: column; gap: 9px; }
+    .player-row {
+      background: var(--surface); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 18px;
+      padding: 11px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.15s;
+    }
+    .player-row:active { transform: scale(0.985); }
+    .player-row.is-me {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(13, 20, 36, 0.78));
+    }
+    .row-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .rank-col { display: flex; flex-direction: column; align-items: center; width: 26px; flex-shrink: 0; }
+    .rank-num { font-family: var(--font-mono); font-size: 0.88rem; font-weight: 800; color: var(--muted); }
+    .rank-delta { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 800; line-height: 1; }
+    .delta-up { color: var(--emerald); }
+    .delta-dn { color: var(--crimson); }
+
+    .avatar-md {
+      width: 42px; height: 42px; border-radius: 50%; background: #1e293b;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 0.88rem; font-weight: 800;
+      overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.12);
+    }
+    .player-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+    .player-name {
+      font-size: 0.96rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .player-stats {
+      font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted);
+    }
+    .score-badge {
+      font-family: var(--font-mono); font-size: 1.08rem; font-weight: 800;
+      background: rgba(5, 8, 17, 0.65); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 12px; color: #fff; flex-shrink: 0;
+    }
+    .is-me .score-badge { border-color: rgba(56, 189, 248, 0.45); color: var(--ice); }
+
+    /* Log Hit: Weapon Selector & Hold-to-Lock Reticle Grid */
+    .weapon-switch {
+      position: relative; display: grid; grid-template-columns: 1fr 1fr;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 5px;
+    }
+    .weapon-pill {
+      position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px);
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(2, 132, 199, 0.16));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, border-color 0.25s;
+      pointer-events: none;
+    }
+    .weapon-switch.snipe-mode .weapon-pill {
+      transform: translateX(100%);
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.26), rgba(245, 158, 11, 0.18));
+      border-color: rgba(251, 113, 133, 0.65);
+    }
+    .weapon-opt {
+      position: relative; z-index: 1; background: transparent;
+      color: var(--muted); padding: 12px 8px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .weapon-opt.active { color: #fff; }
+    .weapon-pts {
+      font-family: var(--font-mono); font-size: 0.72rem; font-weight: 800; color: var(--ice);
+    }
+    .weapon-switch.snipe-mode .weapon-opt.active .weapon-pts { color: var(--crimson); }
+
+    .hold-hint {
+      text-align: center; font-family: var(--font-mono); font-size: 0.72rem;
+      color: var(--muted); background: rgba(255,255,255,0.03);
+      border: 1px dashed var(--border); border-radius: 12px; padding: 8px;
+    }
+
+    .target-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .target-card {
+      position: relative; overflow: hidden;
+      background: var(--surface); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 22px;
+      padding: 18px 12px 15px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      touch-action: manipulation;
+      transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .target-card.locking {
+      transform: scale(0.96);
+      border-color: var(--ice);
+      box-shadow: 0 0 28px var(--ice-glow);
+    }
+    .snipe-active .target-card.locking {
+      border-color: var(--crimson);
+      box-shadow: 0 0 28px var(--crimson-glow);
+    }
+    .reticle-wrap {
+      position: relative; width: 72px; height: 72px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .reticle-svg {
+      position: absolute; inset: 0; width: 72px; height: 72px;
+      transform: rotate(-90deg); pointer-events: none;
+    }
+    .reticle-track { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 3.5; }
+    .reticle-prog {
+      fill: none; stroke: var(--ice); stroke-width: 3.5; stroke-linecap: round;
+      stroke-dasharray: 201; stroke-dashoffset: 201;
+    }
+    .snipe-active .reticle-prog { stroke: var(--crimson); }
+    .target-tag-pill {
+      font-family: var(--font-mono); font-size: 0.72rem; font-weight: 800;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--ice);
+    }
+    .snipe-active .target-tag-pill {
+      background: rgba(251, 113, 133, 0.16); color: var(--crimson);
+    }
+
+    /* Activity Timeline */
+    .timeline {
+      position: relative; display: flex; flex-direction: column; gap: 10px; padding-left: 18px;
+    }
+    .timeline::before {
+      content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px;
+      background: linear-gradient(180deg, var(--ice), rgba(148, 163, 184, 0.12));
+    }
+    .tl-item {
+      position: relative;
+      background: var(--surface); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 16px;
+      padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .tl-item::before {
+      content: ""; position: absolute; left: -17px; top: 50%; transform: translateY(-50%);
+      width: 10px; height: 10px; border-radius: 50%; background: var(--ice);
+      box-shadow: 0 0 10px var(--ice);
+    }
+    .tl-item.st-contested::before { background: var(--crimson); box-shadow: 0 0 10px var(--crimson); }
+    .tl-item.st-pending::before { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+    .tl-text { font-size: 0.88rem; line-height: 1.35; }
+    .tl-meta { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); margin-top: 3px; }
+    .badge {
+      font-family: var(--font-mono); font-size: 0.66rem; font-weight: 800;
+      text-transform: uppercase; padding: 4px 8px; border-radius: 8px; flex-shrink: 0;
+    }
+    .b-confirmed { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+    .b-pending { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+    .b-contested { background: rgba(251, 113, 133, 0.18); color: #fda4af; }
+
+    /* Floating Glass Bottom Dock */
+    .dock-wrap {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
+      padding: 8px 16px calc(10px + var(--safe-bottom));
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    .bottom-dock {
+      pointer-events: auto; position: relative;
+      width: 100%; max-width: 420px;
+      background: rgba(13, 20, 36, 0.85);
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px; padding: 5px;
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+    }
+    .bottom-dock.spec-mode { grid-template-columns: repeat(2, 1fr); max-width: 300px; }
+    .dock-pill {
+      position: absolute; top: 5px; bottom: 5px; left: 5px;
+      width: calc(33.333% - 3.33px);
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 19px;
+      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+    .bottom-dock.spec-mode .dock-pill { width: calc(50% - 5px); }
+    .dock-btn {
+      position: relative; z-index: 1; background: transparent; color: var(--muted);
+      padding: 8px 4px; border-radius: 18px;
+      font-size: 0.74rem; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .dock-btn.active { color: #fff; }
+    .dock-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 2.2; }
+    .dock-btn.active svg { stroke: var(--ice); }
+
+    /* Player Combat Card Drawer */
+    #combatModal {
+      position: fixed; inset: 0; z-index: 9200;
+      background: rgba(5, 8, 17, 0.78); backdrop-filter: blur(12px);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .combat-sheet {
+      width: 100%; max-width: 500px;
+      background: linear-gradient(180deg, #131d34 0%, #090e1a 100%);
+      border-top: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 28px 28px 0 0;
+      padding: 22px 20px calc(24px + var(--safe-bottom));
+      display: flex; flex-direction: column; gap: 16px;
+      animation: sheetUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes sheetUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.2); margin: -6px auto 2px; }
+    .avatar-xl {
+      width: 72px; height: 72px; border-radius: 50%; background: #1e293b;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 1.4rem; font-weight: 800;
+      overflow: hidden; border: 2px solid var(--ice);
+    }
+    .combat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .combat-box {
+      background: rgba(5, 8, 17, 0.65); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 8px; text-align: center;
+    }
+    .combat-num { font-family: var(--font-mono); font-size: 1.2rem; font-weight: 800; color: #fff; }
+    .combat-lbl { font-family: var(--font-mono); font-size: 0.64rem; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+    /* Crop Modal */
+    #cropModal {
+      position: fixed; inset: 0; background: rgba(5, 8, 17, 0.9); z-index: 9500;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+      backdrop-filter: blur(14px);
+    }
+    .crop-card {
+      background: var(--surface-solid); border: 1px solid var(--border-bright); border-radius: 24px;
+      padding: 22px; width: 100%; max-width: 340px;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    #cropCanvas {
+      width: 220px; height: 220px; border-radius: 50%; border: 3px solid var(--ice);
+      background: #020617; cursor: grab; touch-action: none;
+    }
+
+    /* HUD Toast */
+    #toast {
+      position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+      background: rgba(13, 20, 36, 0.95); border: 1px solid var(--ice); color: #fff;
+      padding: 10px 18px; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 20px var(--ice-glow);
+      z-index: 9999; display: none; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-mesh"></div>
+  <canvas id="fxCanvas"></canvas>
+  <div id="frostFlash"></div>
+
+  <!-- Login Gate -->
+  <div id="login-gate">
+    <form class="login-card login-stagger" onsubmit="event.preventDefault(); submitLogin(false);">
+      <div class="hud-kicker">ARCTIC COMBAT TELEMETRY</div>
+      <div class="brand-title">SNOWWAR</div>
+      <div class="field-group">
+        <label>Callsign</label>
+        <input id="loginUser" type="text" placeholder="Enter your name" autocomplete="username" autocapitalize="none" />
+      </div>
+      <div class="field-group">
+        <label>Access Code</label>
+        <input id="loginPass" type="password" placeholder="Enter game passcode" autocomplete="current-password" />
+      </div>
+      <button type="submit" class="btn-arena">ENTER ARENA</button>
+      <button type="button" class="btn-ghost" onclick="submitLogin(true)">Watch as Spectator</button>
+      <div id="loginError"></div>
+    </form>
+  </div>
+
+  <!-- Crop Modal -->
+  <div id="cropModal">
+    <div class="crop-card">
+      <div style="font-weight:800; font-size:1.05rem;">CALIBRATE AVATAR</div>
+      <div style="font-size:0.78rem; color:var(--muted); text-align:center;">Drag to center & slide to zoom.</div>
+      <canvas id="cropCanvas" width="220" height="220"></canvas>
+      <input id="cropZoom" type="range" min="0.2" max="4" step="0.02" value="1" oninput="drawCrop()" />
+      <div style="display:flex; gap:8px; width:100%;">
+        <button class="btn-ghost" style="flex:1;" onclick="closeCropModal()">Cancel</button>
+        <button class="btn-arena" style="flex:1; padding:12px;" id="saveAvatarBtn" onclick="saveCroppedAvatar()">Deploy</button>
+      </div>
+      <button class="btn-ghost" style="width:100%; color:var(--crimson); font-size:0.8rem; padding:9px;" onclick="removeAvatar()">Remove Current Photo</button>
+    </div>
+  </div>
+
+  <!-- Player Combat Card Drawer -->
+  <div id="combatModal" onclick="if(event.target===this) closeCombatCard()">
+    <div class="combat-sheet" id="combatSheetContent"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header>
+      <div class="brand-lockup">
+        <span class="pulse-dot"></span>
+        <span class="logo-text">SNOWWAR</span>
+      </div>
+      <div class="menu-wrap">
+        <button class="user-chip" onclick="toggleMenu()">
+          <div class="avatar-sm" id="headerAvatar">?</div>
+          <span id="headerUsername">Player</span>
+        </button>
+        <div id="navDropdown">
+          <button id="menuPfpBtn" onclick="triggerAvatarUpload()">Update Avatar</button>
+          <input type="file" id="avatarInput" accept="image/*,.heic,.heif" style="display:none;" onchange="loadCropFile(event)" />
+          <a href="/admin">Command / Admin</a>
+          <button style="color:var(--crimson);" onclick="logout()">Disconnect</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main id="swipeArea">
+      <!-- Pending Tag Verification -->
+      <div id="pendingBanner"></div>
+
+      <!-- Personal Telemetry Strip -->
+      <div class="telemetry-strip" id="telemetryStrip">
+        <div class="tele-cell">
+          <div class="tele-val ice" id="teleRank">—</div>
+          <div class="tele-lbl">Rank</div>
+        </div>
+        <div class="tele-cell">
+          <div class="tele-val" id="teleScore">0</div>
+          <div class="tele-lbl">Points</div>
+        </div>
+        <div class="tele-cell">
+          <div class="tele-val" id="teleRatio">0 / 0</div>
+          <div class="tele-lbl">Hits / Tags</div>
+        </div>
+      </div>
+
+      <!-- Tab 1: Standings -->
+      <section id="tab-standings" class="tab-pane active">
+        <div class="podium-stage" id="podiumContainer"></div>
+        <div class="sec-head">
+          <span>Active Roster</span>
+          <span id="playerCountLabel">0 Players</span>
+        </div>
+        <div class="roster-list" id="rosterContainer"></div>
+      </section>
+
+      <!-- Tab 2: Log Hit -->
+      <section id="tab-log" class="tab-pane">
+        <div class="sec-head"><span>1. Select Impact Class</span></div>
+        <div class="weapon-switch" id="weaponSwitch">
+          <div class="weapon-pill"></div>
+          <button class="weapon-opt active" id="btnTypeStandard" onclick="setHitType('standard')">
+            <span>Standard Tag</span>
+            <span class="weapon-pts">+1 PT</span>
+          </button>
+          <button class="weapon-opt" id="btnTypeSnipe" onclick="setHitType('snipe')">
+            <span>Long Snipe (30ft+)</span>
+            <span class="weapon-pts">+2 PTS</span>
+          </button>
+        </div>
+
+        <div class="hold-hint">PRESS & HOLD TARGET FOR 0.6s TO LOCK TAG</div>
+
+        <div class="sec-head"><span>2. Target Lock</span></div>
+        <div class="target-grid" id="targetGrid"></div>
+      </section>
+
+      <!-- Tab 3: Activity Feed -->
+      <section id="tab-activity" class="tab-pane">
+        <div class="sec-head">
+          <span>Combat Feed</span>
+          <span>Live</span>
+        </div>
+        <div class="timeline" id="feedContainer"></div>
+      </section>
+    </main>
+
+    <!-- Floating Bottom Dock -->
+    <div class="dock-wrap">
+      <nav class="bottom-dock" id="bottomDock">
+        <div class="dock-pill" id="dockPill"></div>
+        <button class="dock-btn active" id="nav-standings" onclick="switchTab('standings')">
+          <svg viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          Standings
+        </button>
+        <button class="dock-btn" id="nav-log" onclick="switchTab('log')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+          Log Hit
+        </button>
+        <button class="dock-btn" id="nav-activity" onclick="switchTab('activity')">
+          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Feed
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = localStorage.getItem("sw_user") || "";
+    let gameSecret = localStorage.getItem("sw_secret") || "";
+    let selectedHitType = "standard";
+    let activeTab = "standings";
+    let appState = null;
+    let prevRanks = {};
+    let displayedScores = {};
+
+    /* --- 1. Interactive Blizzard & Ice-Burst Particle Engine --- */
+    const fxCanvas = document.getElementById("fxCanvas");
+    const fxCtx = fxCanvas.getContext("2d");
+    let snowFlakes = [];
+    let bursts = [];
+    let pointerX = -999, pointerY = -999;
+
+    function resizeFx() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+      const count = Math.min(55, Math.floor((fxCanvas.width * fxCanvas.height) / 16000));
+      snowFlakes = Array.from({ length: count }, () => ({
+        x: Math.random() * fxCanvas.width,
+        y: Math.random() * fxCanvas.height,
+        r: 1 + Math.random() * 2.2,
+        vy: 0.35 + Math.random() * 0.85,
+        vx: (Math.random() - 0.5) * 0.35,
+        alpha: 0.18 + Math.random() * 0.45
+      }));
+    }
+    window.addEventListener("resize", resizeFx);
+    window.addEventListener("touchmove", e => {
+      if (e.touches[0]) { pointerX = e.touches[0].clientX; pointerY = e.touches[0].clientY; }
+    }, { passive: true });
+    window.addEventListener("touchend", () => { pointerX = -999; pointerY = -999; });
+    resizeFx();
+
+    function spawnIceBurst(x, y, color = "#38bdf8") {
+      for (let i = 0; i < 26; i++) {
+        const angle = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.3;
+        const speed = 2.5 + Math.random() * 6.5;
+        bursts.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2.5 + Math.random() * 3.5,
+          life: 1.0,
+          color
+        });
+      }
+    }
+
+    function tickFx() {
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+      for (const f of snowFlakes) {
+        const dx = f.x - pointerX;
+        const dy = f.y - pointerY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 90 && dist > 0) {
+          f.x += (dx / dist) * 2.2;
+          f.y += (dy / dist) * 2.2;
+        }
+        f.x += f.vx;
+        f.y += f.vy;
+        if (f.y > fxCanvas.height) { f.y = -5; f.x = Math.random() * fxCanvas.width; }
+        if (f.x > fxCanvas.width) f.x = 0;
+        if (f.x < 0) f.x = fxCanvas.width;
+
+        fxCtx.beginPath();
+        fxCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        fxCtx.fillStyle = `rgba(186, 230, 253, ${f.alpha})`;
+        fxCtx.fill();
+      }
+
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vx *= 0.94;
+        b.vy *= 0.94;
+        b.life -= 0.032;
+        if (b.life <= 0) { bursts.splice(i, 1); continue; }
+        fxCtx.save();
+        fxCtx.globalAlpha = b.life;
+        fxCtx.fillStyle = b.color;
+        fxCtx.translate(b.x, b.y);
+        fxCtx.rotate(b.life * 4);
+        fxCtx.fillRect(-b.size / 2, -b.size / 2, b.size, b.size);
+        fxCtx.restore();
+      }
+
+      requestAnimationFrame(tickFx);
+    }
+    requestAnimationFrame(tickFx);
+
+    /* --- 2. Helpers & Navigation --- */
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 2600);
+    }
+
+    function triggerFrostFlash() {
+      const el = document.getElementById("frostFlash");
+      el.classList.add("active");
+      requestAnimationFrame(() => setTimeout(() => el.classList.remove("active"), 60));
+    }
+
+    function avatarHtml(player, cls) {
+      if (player && player.avatar_url) {
+        return `<div class="${cls}"><img src="${escapeHtml(player.avatar_url)}" alt="" /></div>`;
+      }
+      const initials = (player?.tid || player?.username?.slice(0, 2) || "??").toUpperCase();
+      return `<div class="${cls}">${escapeHtml(initials)}</div>`;
+    }
+
+    function toggleMenu() {
+      const dd = document.getElementById("navDropdown");
+      dd.style.display = dd.style.display === "flex" ? "none" : "flex";
+    }
+    window.addEventListener("click", (e) => {
+      if (!e.target.closest(".menu-wrap")) document.getElementById("navDropdown").style.display = "none";
+    });
+
+    function getTabsOrder() {
+      return currentUser === "spectator" ? ["standings", "activity"] : ["standings", "log", "activity"];
+    }
+
+    function switchTab(tab) {
+      const order = getTabsOrder();
+      const idx = order.indexOf(tab);
+      if (idx === -1) return;
+      activeTab = tab;
+
+      const apply = () => {
+        document.querySelectorAll(".tab-pane").forEach(el => el.classList.remove("active"));
+        document.querySelectorAll(".dock-btn").forEach(el => el.classList.remove("active"));
+        document.getElementById(`tab-${tab}`).classList.add("active");
+        document.getElementById(`nav-${tab}`).classList.add("active");
+        document.getElementById("dockPill").style.transform = `translateX(${idx * 100}%)`;
+      };
+
+      if (document.startViewTransition) {
+        document.startViewTransition(apply);
+      } else {
+        apply();
+      }
+    }
+
+    // Horizontal Swipe Between Tabs
+    let swipeStartX = 0, swipeStartY = 0;
+    document.getElementById("swipeArea").addEventListener("touchstart", e => {
+      if (e.target.closest(".target-card")) return;
+      swipeStartX = e.touches[0].clientX;
+      swipeStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.getElementById("swipeArea").addEventListener("touchend", e => {
+      if (!swipeStartX) return;
+      const dx = e.changedTouches[0].clientX - swipeStartX;
+      const dy = e.changedTouches[0].clientY - swipeStartY;
+      swipeStartX = 0;
+      if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        const order = getTabsOrder();
+        const cur = order.indexOf(activeTab);
+        if (dx < 0 && cur < order.length - 1) switchTab(order[cur + 1]);
+        if (dx > 0 && cur > 0) switchTab(order[cur - 1]);
+      }
+    });
+
+    function setHitType(type) {
+      selectedHitType = type;
+      const sw = document.getElementById("weaponSwitch");
+      const tabLog = document.getElementById("tab-log");
+      sw.classList.toggle("snipe-mode", type === "snipe");
+      tabLog.classList.toggle("snipe-active", type === "snipe");
+      document.getElementById("btnTypeStandard").classList.toggle("active", type === "standard");
+      document.getElementById("btnTypeSnipe").classList.toggle("active", type === "snipe");
+      renderTargetGrid();
+    }
+
+    /* --- 3. Auth & State Sync --- */
+    async function submitLogin(asSpectator) {
+      const errEl = document.getElementById("loginError");
+      errEl.textContent = "";
+      const pass = document.getElementById("loginPass").value.trim();
+      const rawUser = document.getElementById("loginUser").value.trim().toLowerCase();
+
+      if (!pass) { errEl.textContent = "Enter the access passcode."; return; }
+      const user = asSpectator ? "spectator" : rawUser;
+      if (!user) { errEl.textContent = "Enter your callsign."; return; }
+
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Game-Secret": pass },
+        body: JSON.stringify({ username: user })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        errEl.textContent = data.detail || "Access denied.";
+        return;
+      }
+
+      currentUser = user;
+      gameSecret = pass;
+      localStorage.setItem("sw_user", currentUser);
+      localStorage.setItem("sw_secret", gameSecret);
+      applyUserChrome();
+      document.getElementById("login-gate").style.display = "none";
+      spawnIceBurst(window.innerWidth / 2, window.innerHeight / 2, "#38bdf8");
+      await refreshState();
+    }
+
+    function logout() {
+      localStorage.removeItem("sw_user");
+      localStorage.removeItem("sw_secret");
+      location.reload();
+    }
+
+    function applyUserChrome() {
+      const isSpec = currentUser === "spectator";
+      document.getElementById("headerUsername").textContent = isSpec ? "SPECTATOR" : currentUser.toUpperCase();
+      document.getElementById("menuPfpBtn").style.display = isSpec ? "none" : "flex";
+      document.getElementById("nav-log").style.display = isSpec ? "none" : "flex";
+      document.getElementById("bottomDock").classList.toggle("spec-mode", isSpec);
+      document.getElementById("telemetryStrip").style.display = isSpec ? "none" : "grid";
+    }
+
+    async function refreshState() {
+      if (!currentUser || !gameSecret) return;
+      const res = await fetch("/api/state", { headers: { "X-Game-Secret": gameSecret } });
+      if (res.status === 401) { logout(); return; }
+      if (!res.ok) return;
+      appState = await res.json();
+
+      if (document.startViewTransition && Object.keys(prevRanks).length > 0) {
+        document.startViewTransition(() => renderAll());
+      } else {
+        renderAll();
+      }
+    }
+
+    function animateCounter(el, fromVal, toVal, suffix = "") {
+      if (fromVal === toVal) { el.textContent = `${toVal}${suffix}`; return; }
+      const start = performance.now();
+      const dur = 520;
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const cur = Math.round(fromVal + (toVal - fromVal) * ease);
+        el.textContent = `${cur}${suffix}`;
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    function renderAll() {
+      if (!appState) return;
+      const players = appState.players || [];
+      const meIdx = players.findIndex(p => p.username === currentUser);
+      const me = meIdx !== -1 ? players[meIdx] : null;
+
+      // Header Avatar & Telemetry
+      const hdrAv = document.getElementById("headerAvatar");
+      if (me && me.avatar_url) {
+        hdrAv.innerHTML = `<img src="${escapeHtml(me.avatar_url)}" alt="" />`;
+      } else {
+        hdrAv.textContent = currentUser === "spectator" ? "SP" : currentUser.slice(0, 2).toUpperCase();
+      }
+
+      if (me) {
+        document.getElementById("teleRank").textContent = `#${meIdx + 1}`;
+        const prevMeScore = displayedScores[me.username] ?? me.score;
+        animateCounter(document.getElementById("teleScore"), prevMeScore, me.score);
+        document.getElementById("teleRatio").textContent = `${me.hits_given} / ${me.hits_taken}`;
+      }
+
+      // Pending Hit Alert Banner
+      const myPending = (appState.pending_hits || []).filter(h => h.target === currentUser && h.status === "pending");
+      const banner = document.getElementById("pendingBanner");
+      if (myPending.length > 0) {
+        const h = myPending[0];
+        const label = h.hit_type === "snipe" ? "LONG SNIPE (+2 PTS)" : "STANDARD TAG (+1 PT)";
+        banner.style.display = "flex";
+        banner.innerHTML = `
+          <div class="alert-header">
+            <span class="alert-tag">INCOMING HIT REPORT</span>
+            <span class="alert-tag">${label}</span>
+          </div>
+          <div class="alert-body">${escapeHtml(h.attacker.toUpperCase())} logged a hit on you. Verify impact:</div>
+          <div class="alert-actions">
+            <button class="btn-confirm" onclick="resolveHit(${h.id}, 'confirm')">Confirm Hit</button>
+            <button class="btn-contest" onclick="resolveHit(${h.id}, 'contest')">Contest</button>
+          </div>
+        `;
+      } else {
+        banner.style.display = "none";
+      }
+
+      // 3D Podium Stage (2nd - 1st - 3rd)
+      const podium = document.getElementById("podiumContainer");
+      const slotHtml = (p, rank) => {
+        if (!p) return `<div></div>`;
+        return `
+          <div class="podium-card rank-${rank}" onclick="openCombatCard('${escapeHtml(p.username)}')">
+            <div class="rank-crown">#${rank}</div>
+            <div class="avatar-ring">${avatarHtml(p, "avatar-lg")}</div>
+            <div class="podium-name">${escapeHtml(p.username)}</div>
+            <div class="podium-score">${p.score}</div>
+          </div>
+        `;
+      };
+      podium.innerHTML = players.length > 0
+        ? `${slotHtml(players[1], 2)}${slotHtml(players[0], 1)}${slotHtml(players[2], 3)}`
+        : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:24px;">Waiting for players to enter arena...</div>`;
+      bindPodiumTilt();
+
+      // Ranked Roster with View Transition Names
+      document.getElementById("playerCountLabel").textContent = `${players.length} Players`;
+      const roster = document.getElementById("rosterContainer");
+      roster.innerHTML = players.map((p, i) => {
+        const rank = i + 1;
+        const oldR = prevRanks[p.username];
+        let deltaHtml = "";
+        if (oldR && oldR !== rank) {
+          deltaHtml = oldR > rank
+            ? `<span class="rank-delta delta-up">▲${oldR - rank}</span>`
+            : `<span class="rank-delta delta-dn">▼${rank - oldR}</span>`;
+        }
+        return `
+          <div class="player-row ${p.username === currentUser ? 'is-me' : ''}"
+               style="view-transition-name: row-${escapeHtml(p.username)};"
+               onclick="openCombatCard('${escapeHtml(p.username)}')">
+            <div class="row-left">
+              <div class="rank-col">
+                <span class="rank-num">${rank}</span>
+                ${deltaHtml}
+              </div>
+              ${avatarHtml(p, "avatar-md")}
+              <div class="player-info">
+                <div class="player-name">${escapeHtml(p.username)}</div>
+                <div class="player-stats">${p.hits_given} HITS • ${p.hits_taken} TAGGED</div>
+              </div>
+            </div>
+            <div class="score-badge" id="sc-badge-${escapeHtml(p.username)}">${p.score}</div>
+          </div>
+        `;
+      }).join("");
+
+      players.forEach((p, i) => {
+        const badge = document.getElementById(`sc-badge-${p.username}`);
+        const prevS = displayedScores[p.username] ?? p.score;
+        if (badge) animateCounter(badge, prevS, p.score);
+        displayedScores[p.username] = p.score;
+        prevRanks[p.username] = i + 1;
+      });
+
+      renderTargetGrid();
+      renderTimeline();
+    }
+
+    /* --- 4. 3D Foil Tilt on Podium Cards --- */
+    function bindPodiumTilt() {
+      document.querySelectorAll(".podium-card").forEach(card => {
+        card.addEventListener("pointermove", e => {
+          const r = card.getBoundingClientRect();
+          const px = (e.clientX - r.left) / r.width;
+          const py = (e.clientY - r.top) / r.height;
+          card.style.setProperty("--mx", `${px * 100}%`);
+          card.style.setProperty("--my", `${py * 100}%`);
+          const rx = (0.5 - py) * 14;
+          const ry = (px - 0.5) * 16;
+          card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+        });
+        card.addEventListener("pointerleave", () => {
+          card.style.transform = "rotateX(0deg) rotateY(0deg)";
+        });
+      });
+    }
+
+    /* --- 5. Press-and-Hold 0.6s Crosshair Reticle Lock --- */
+    let activeHoldTimer = null;
+    let activeHoldRaf = null;
+
+    function renderTargetGrid() {
+      if (!appState) return;
+      const targets = (appState.players || []).filter(p => p.username !== currentUser);
+      const grid = document.getElementById("targetGrid");
+      const ptsTag = selectedHitType === "snipe" ? "HOLD // +2 SNIPE" : "HOLD // +1 TAG";
+
+      grid.innerHTML = targets.length > 0 ? targets.map(p => `
+        <div class="target-card" data-target="${escapeHtml(p.username)}">
+          <div class="reticle-wrap">
+            <svg class="reticle-svg" viewBox="0 0 72 72">
+              <circle class="reticle-track" cx="36" cy="36" r="32"></circle>
+              <circle class="reticle-prog" cx="36" cy="36" r="32"></circle>
+            </svg>
+            ${avatarHtml(p, "avatar-lg")}
+          </div>
+          <div class="player-name" style="width:100%; text-align:center;">${escapeHtml(p.username)}</div>
+          <div class="target-tag-pill">${ptsTag}</div>
+        </div>
+      `).join("") : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:28px;">No other players in arena yet.</div>`;
+
+      grid.querySelectorAll(".target-card").forEach(card => {
+        const target = card.dataset.target;
+        const progCircle = card.querySelector(".reticle-prog");
+        const CIRC = 201;
+        const HOLD_MS = 600;
+        let startTime = 0;
+
+        const cancelHold = () => {
+          card.classList.remove("locking");
+          if (activeHoldRaf) cancelAnimationFrame(activeHoldRaf);
+          progCircle.style.strokeDashoffset = CIRC;
+          startTime = 0;
+        };
+
+        const startHold = (e) => {
+          if (e.button && e.button !== 0) return;
+          card.classList.add("locking");
+          startTime = performance.now();
+          if (navigator.vibrate) navigator.vibrate(15);
+
+          const step = (now) => {
+            if (!startTime) return;
+            const pct = Math.min(1, (now - startTime) / HOLD_MS);
+            progCircle.style.strokeDashoffset = CIRC * (1 - pct);
+            if (pct >= 1) {
+              startTime = 0;
+              card.classList.remove("locking");
+              progCircle.style.strokeDashoffset = CIRC;
+              const rect = card.getBoundingClientRect();
+              if (navigator.vibrate) navigator.vibrate([25, 30, 55]);
+              spawnIceBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, selectedHitType === "snipe" ? "#fb7185" : "#38bdf8");
+              fireHitClaim(target);
+            } else {
+              activeHoldRaf = requestAnimationFrame(step);
+            }
+          };
+          activeHoldRaf = requestAnimationFrame(step);
+        };
+
+        card.addEventListener("pointerdown", startHold);
+        card.addEventListener("pointerup", cancelHold);
+        card.addEventListener("pointerleave", cancelHold);
+        card.addEventListener("pointercancel", cancelHold);
+      });
+    }
+
+    async function fireHitClaim(target) {
+      const res = await fetch("/api/hits/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
+        body: JSON.stringify({ attacker: currentUser, target, hit_type: selectedHitType })
+      });
+      if (res.ok) {
+        showToast(`TAG SENT -> ${target.toUpperCase()}`);
+        switchTab("activity");
+        await refreshState();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.detail || "Failed to log hit.");
+      }
+    }
+
+    async function resolveHit(hitId, action) {
+      const res = await fetch(`/api/hits/${hitId}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
+        body: JSON.stringify({ username: currentUser, action })
+      });
+      if (res.ok) {
+        if (action === "confirm") {
+          triggerFrostFlash();
+          if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+          showToast("HIT CONFIRMED");
+        } else {
+          showToast("HIT CONTESTED // SENT TO ADMIN");
+        }
+        await refreshState();
+      }
+    }
+
+    /* --- 6. Activity Timeline --- */
+    function timeAgo(ts) {
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+
+    function renderTimeline() {
+      const feed = document.getElementById("feedContainer");
+      const hits = appState.recent_hits || [];
+      feed.innerHTML = hits.length > 0 ? hits.map(h => {
+        const verb = h.hit_type === "snipe" ? "sniped" : "tagged";
+        const badgeCls = h.status === "confirmed" ? "b-confirmed" : (h.status === "contested" ? "b-contested" : "b-pending");
+        return `
+          <div class="tl-item st-${escapeHtml(h.status)}">
+            <div>
+              <div class="tl-text"><b>${escapeHtml(h.attacker)}</b> ${verb} <b>${escapeHtml(h.target)}</b> (+${h.points})</div>
+              <div class="tl-meta">${timeAgo(h.created_at)} • ${h.hit_type.toUpperCase()}</div>
+            </div>
+            <div class="badge ${badgeCls}">${escapeHtml(h.status)}</div>
+          </div>
+        `;
+      }).join("") : `<div style="color:var(--muted); text-align:center; padding:24px;">No combat activity logged yet.</div>`;
+    }
+
+    /* --- 7. Player Combat Card Drawer --- */
+    function openCombatCard(username) {
+      if (!appState) return;
+      const p = (appState.players || []).find(x => x.username === username);
+      if (!p) return;
+      const rank = (appState.players || []).findIndex(x => x.username === username) + 1;
+      const confirmedHits = (appState.recent_hits || []).filter(h => h.status === "confirmed");
+      const snipes = confirmedHits.filter(h => h.attacker === username && h.hit_type === "snipe").length;
+      const vsYouGiven = confirmedHits.filter(h => h.attacker === currentUser && h.target === username).length;
+      const vsYouTaken = confirmedHits.filter(h => h.attacker === username && h.target === currentUser).length;
+
+      const h2hLine = (currentUser !== "spectator" && currentUser !== username)
+        ? `<div style="text-align:center; font-family:var(--font-mono); font-size:0.78rem; color:var(--ice); background:rgba(56,189,248,0.1); padding:9px; border-radius:12px;">HEAD-TO-HEAD VS YOU: ${vsYouGiven} — ${vsYouTaken}</div>`
+        : "";
+
+      document.getElementById("combatSheetContent").innerHTML = `
+        <div class="sheet-handle"></div>
+        <div style="display:flex; align-items:center; gap:14px;">
+          ${avatarHtml(p, "avatar-xl")}
+          <div>
+            <div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--ice); font-weight:800;">RANK #${rank}</div>
+            <div style="font-size:1.35rem; font-weight:800;">${escapeHtml(p.username.toUpperCase())}</div>
+            <div style="font-family:var(--font-mono); font-size:0.8rem; color:var(--muted);">${p.score} TOTAL POINTS</div>
+          </div>
+        </div>
+        <div class="combat-grid">
+          <div class="combat-box"><div class="combat-num">${p.hits_given}</div><div class="combat-lbl">Hits</div></div>
+          <div class="combat-box"><div class="combat-num">${p.hits_taken}</div><div class="combat-lbl">Tagged</div></div>
+          <div class="combat-box"><div class="combat-num">${snipes}</div><div class="combat-lbl">Snipes</div></div>
+        </div>
+        ${h2hLine}
+        <button class="btn-ghost" style="width:100%;" onclick="closeCombatCard()">Close Dossier</button>
+      `;
+      document.getElementById("combatModal").style.display = "flex";
+    }
+
+    function closeCombatCard() {
+      document.getElementById("combatModal").style.display = "none";
+    }
+
+    /* --- 8. Circular Avatar Cropper --- */
+    let cropImg = null, cropX = 0, cropY = 0, cropScale = 1, isDragging = false, dragX = 0, dragY = 0;
+
+    function triggerAvatarUpload() {
+      document.getElementById("navDropdown").style.display = "none";
+      const inp = document.getElementById("avatarInput");
+      inp.value = "";
+      inp.click();
+    }
+
+    async function loadCropFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const openCropper = (url) => {
+        cropImg = new Image();
+        cropImg.onload = () => {
+          const c = document.getElementById("cropCanvas");
+          const minS = Math.max(c.width / cropImg.width, c.height / cropImg.height);
+          cropScale = minS;
+          const sl = document.getElementById("cropZoom");
+          sl.min = (minS * 0.8).toFixed(4);
+          sl.max = (minS * 4).toFixed(4);
+          sl.step = (minS * 0.05).toFixed(4);
+          sl.value = cropScale;
+          cropX = (c.width - cropImg.width * cropScale) / 2;
+          cropY = (c.height - cropImg.height * cropScale) / 2;
+          document.getElementById("cropModal").style.display = "flex";
+          bindCropDrag();
+          drawCrop();
+        };
+        cropImg.onerror = () => normalizeViaServer(file);
+        cropImg.src = url;
+      };
+
+      const normalizeViaServer = async (rawFile) => {
+        const fd = new FormData();
+        fd.append("file", rawFile);
+        const res = await fetch("/api/avatar/normalize", {
+          method: "POST",
+          headers: { "X-Game-Secret": gameSecret },
+          body: fd
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) return alert(d.detail || "Could not process image.");
+        openCropper(d.data_url);
+      };
+
+      if (/\.(heic|heif)$/i.test(file.name) || /image\/(heic|heif)/i.test(file.type)) {
+        await normalizeViaServer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = ev => openCropper(ev.target.result);
+        reader.readAsDataURL(file);
+      }
+    }
+
+    function bindCropDrag() {
+      const c = document.getElementById("cropCanvas");
+      if (c.dataset.bound) return;
+      c.dataset.bound = "1";
+      const start = (x, y) => { isDragging = true; dragX = x - cropX; dragY = y - cropY; };
+      const move = (x, y) => { if (!isDragging) return; cropX = x - dragX; cropY = y - dragY; drawCrop(); };
+      const stop = () => { isDragging = false; };
+      c.addEventListener("mousedown", e => start(e.clientX, e.clientY));
+      window.addEventListener("mousemove", e => move(e.clientX, e.clientY));
+      window.addEventListener("mouseup", stop);
+      c.addEventListener("touchstart", e => { if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+      window.addEventListener("touchmove", e => { if (isDragging && e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+      window.addEventListener("touchend", stop);
+    }
+
+    function drawCrop() {
+      if (!cropImg) return;
+      const c = document.getElementById("cropCanvas");
+      const ctx = c.getContext("2d");
+      const nextS = parseFloat(document.getElementById("cropZoom").value);
+      const cx = c.width / 2, cy = c.height / 2;
+      cropX = cx - (cx - cropX) * (nextS / cropScale);
+      cropY = cy - (cy - cropY) * (nextS / cropScale);
+      cropScale = nextS;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(cropImg, cropX, cropY, cropImg.width * cropScale, cropImg.height * cropScale);
+    }
+
+    function closeCropModal() {
+      document.getElementById("cropModal").style.display = "none";
+      cropImg = null;
+    }
+
+    async function saveCroppedAvatar() {
+      if (!cropImg) return;
+      const btn = document.getElementById("saveAvatarBtn");
+      btn.textContent = "Deploying...";
+      const out = document.createElement("canvas");
+      out.width = 160; out.height = 160;
+      out.getContext("2d").drawImage(document.getElementById("cropCanvas"), 0, 0, 160, 160);
+      const res = await fetch("/api/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
+        body: JSON.stringify({ username: currentUser, avatar_data: out.toDataURL("image/jpeg", 0.85) })
+      });
+      btn.textContent = "Deploy";
+      if (res.ok) {
+        closeCropModal();
+        showToast("AVATAR DEPLOYED");
+        await refreshState();
+      }
+    }
+
+    async function removeAvatar() {
+      if (!confirm("Remove your profile photo?")) return;
+      const res = await fetch(`/api/avatar/${encodeURIComponent(currentUser)}`, {
+        method: "DELETE",
+        headers: { "X-Game-Secret": gameSecret }
+      });
+      if (res.ok) {
+        closeCropModal();
+        showToast("AVATAR REMOVED");
+        await refreshState();
+      }
+    }
+
+    // Boot
+    if (currentUser && gameSecret) {
+      applyUserChrome();
+      document.getElementById("login-gate").style.display = "none";
+      refreshState();
+    }
+    setInterval(refreshState, 7000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050811" />
+  <title>SNOWWAR // COMMAND</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Space Grotesk', -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #111c38 0%, #050811 60%);
+      color: #f8fafc; min-height: 100dvh; padding: 18px 16px 40px; max-width: 640px; margin: 0 auto;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid rgba(148,163,184,0.16);
+    }
+    h1 { font-size: 1.2rem; letter-spacing: 0.1em; color: #38bdf8; }
+    a {
+      color: #f8fafc; text-decoration: none; font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem; font-weight: 700; background: rgba(255,255,255,0.06);
+      padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+    }
+    .card {
+      background: rgba(13, 20, 36, 0.78); backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 20px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    h2 {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+      margin-bottom: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.12em;
+    }
+    input {
+      background: #050811; border: 1px solid rgba(148,163,184,0.22); color: #fff;
+      border-radius: 12px; padding: 11px; font-family: 'JetBrains Mono', monospace; font-size: 0.92rem;
+    }
+    button {
+      font-family: 'Space Grotesk', sans-serif; border: none; border-radius: 11px;
+      padding: 10px 14px; font-weight: 700; cursor: pointer; font-size: 0.84rem;
+    }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #030b17; font-weight: 800; }
+    .btn-success { background: #34d399; color: #031911; font-weight: 800; }
+    .btn-danger { background: rgba(251, 113, 133, 0.16); border: 1px solid rgba(251, 113, 133, 0.5); color: #fecdd3; }
+    .row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .row:last-child { border-bottom: none; }
+    .stat-inputs { display: flex; gap: 6px; align-items: center; }
+    .stat-inputs input { width: 62px; text-align: center; padding: 7px; }
+    label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: #94a3b8; display: block; text-align: center; margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>COMMAND // ADMIN</h1>
+    <a href="/">ARENA HUD</a>
+  </header>
+
+  <div class="card" id="authCard">
+    <h2>Command Passcode</h2>
+    <div style="display:flex; gap:8px;">
+      <input id="adminPass" type="password" placeholder="Enter admin passcode" style="flex:1;" />
+      <button class="btn-primary" onclick="unlockAdmin()">Unlock</button>
+    </div>
+  </div>
+
+  <div id="adminPanel" style="display:none;">
+    <div class="card">
+      <h2>Combat Logs & Disputes</h2>
+      <div id="pendingList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Roster Telemetry</h2>
+      <div id="playerList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Season Reset</h2>
+      <button class="btn-danger" style="width:100%;" onclick="resetSeason()">Wipe All Scores & Combat History</button>
+    </div>
+  </div>
+
+  <script>
+    let adminSecret = localStorage.getItem("sw_admin") || localStorage.getItem("sw_secret") || "";
+
+    async function unlockAdmin() {
+      const val = document.getElementById("adminPass").value.trim();
+      if (val) adminSecret = val;
+      const res = await fetch("/api/state", { headers: { "X-Game-Secret": adminSecret } });
+      if (!res.ok) { alert("Invalid passcode."); return; }
+      localStorage.setItem("sw_admin", adminSecret);
+      document.getElementById("authCard").style.display = "none";
+      document.getElementById("adminPanel").style.display = "block";
+      const data = await res.json();
+      renderAdmin(data);
+    }
+
+    function renderAdmin(data) {
+      const pList = document.getElementById("pendingList");
+      const hits = data.recent_hits || [];
+      pList.innerHTML = hits.length ? hits.map(h => `
+        <div class="row">
+          <div>
+            <b>${h.attacker}</b> -> <b>${h.target}</b> (+${h.points} ${h.hit_type})
+            <div style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#94a3b8;">STATUS: ${h.status.toUpperCase()}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            ${h.status !== 'confirmed' ? `<button class="btn-success" onclick="resolveAdminHit(${h.id}, 'approve')">Approve</button>` : ''}
+            <button class="btn-danger" onclick="resolveAdminHit(${h.id}, 'void')">Void</button>
+          </div>
+        </div>
+      `).join("") : `<div style="color:#94a3b8; font-size:0.86rem;">No combat logs recorded.</div>`;
+
+      const uList = document.getElementById("playerList");
+      uList.innerHTML = (data.players || []).map(p => `
+        <div class="row">
+          <div style="font-weight:800; min-width:85px;">${p.username}</div>
+          <div class="stat-inputs">
+            <div><label>PTS</label><input id="sc_${p.username}" type="number" value="${p.score}" /></div>
+            <div><label>HITS</label><input id="hg_${p.username}" type="number" value="${p.hits_given}" /></div>
+            <div><label>TAGS</label><input id="ht_${p.username}" type="number" value="${p.hits_taken}" /></div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-primary" onclick="savePlayer('${p.username}')">Save</button>
+            <button class="btn-danger" onclick="deletePlayer('${p.username}')">Del</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function resolveAdminHit(id, decision) {
+      await fetch(`/api/admin/hit/${id}/${decision}`, {
+        method: "POST",
+        headers: { "X-Admin-Secret": adminSecret }
+      });
+      unlockAdmin();
+    }
+
+    async function savePlayer(u) {
+      const score = parseInt(document.getElementById(`sc_${u}`).value || "0", 10);
+      const hits_given = parseInt(document.getElementById(`hg_${u}`).value || "0", 10);
+      const hits_taken = parseInt(document.getElementById(`ht_${u}`).value || "0", 10);
+      await fetch("/api/admin/player", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Secret": adminSecret },
+        body: JSON.stringify({ username: u, score, hits_given, hits_taken })
+      });
+      unlockAdmin();
+    }
+
+    async function deletePlayer(u) {
+      if (!confirm(`Delete player ${u}?`)) return;
+      await fetch(`/api/admin/player/${encodeURIComponent(u)}`, {
+        method: "DELETE",
+        headers: { "X-Admin-Secret": adminSecret }
+      });
+      unlockAdmin();
+    }
+
+    async function resetSeason() {
+      if (!confirm("Reset all scores to 0 and delete all hit records?")) return;
+      await fetch("/api/admin/reset", {
+        method: "POST",
+        headers: { "X-Admin-Secret": adminSecret }
+      });
+      unlockAdmin();
+    }
+
+    if (adminSecret) unlockAdmin();
+  </script>
+</body>
+</html>

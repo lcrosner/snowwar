@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title> SnowWar Official Rules</title>
+ <style>
+  body { background: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.55; padding: 16px; max-width: 680px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 18px; }
+  a.btn { background: #3b82f6; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 0.9rem; }
+  h1 { font-size: 1.35rem; }
+  h2 { color: #38bdf8; font-size: 1.05rem; margin: 18px 0 8px; border-left: 3px solid #38bdf8; padding-left: 8px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; }
+  ul { padding-left: 18px; }
+  li { margin-bottom: 6px; font-size: 0.92rem; color: #e2e8f0; }
+  b { color: #fff; }
+ </style>
+</head>
+<body>
+ <div class="top">
+  <h1> Rules of Engagement</h1>
+  <a class="btn" href="/"> Back to Radar</a>
+ </div>
+
+ <div id="rulesContainer">Loading...</div>
+
+ <script>
+
+  fetch('/api/rules').then(r => r.json()).then(d => {
+
+   document.getElementById('rulesContainer').innerHTML = d.html;
+
+  });
+
+ </script>
+
+</body>
+</html>

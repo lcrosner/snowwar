@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title> SnowWar Setup Guide</title>
+ <style>
+  body { background: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.55; padding: 16px; max-width: 680px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 18px; }
+  a.btn { background: #3b82f6; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 0.9rem; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  h2 { color: #38bdf8; font-size: 1.05rem; margin: 16px 0 8px; border-left: 3px solid #38bdf8; padding-left: 8px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+  ol, ul { padding-left: 20px; margin: 8px 0; }
+  li { margin-bottom: 8px; font-size: 0.92rem; color: #e2e8f0; }
+  code { background: #020617; color: #38bdf8; padding: 3px 6px; border-radius: 5px; font-family: monospace; font-size: 0.85rem; word-break: break-all; }
+  .secret-box { background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; color: #fcd34d; padding: 2px 6px; border-radius: 5px; font-weight: 700; font-size: 0.85rem; }
+ </style>
+</head>
+<body>
+ <div class="top">
+  <h1> Player Setup Guide</h1>
+  <a class="btn" href="/"> Back to Radar</a>
+ </div>
+
+ <div class="card">
+  <h2> iPhone (iOS) Setup</h2>
+  <ol>
+   <li>Install <b>OwnTracks</b> from the App Store.</li>
+   <li>Open iPhone <b>Settings → Apps → OwnTracks → Location</b>, set to <b>Always</b>, and toggle <b>Precise Location ON</b>.</li>
+   <li>Open OwnTracks, tap <b>(i)</b> in the top-left corner → <b>Settings</b>:
+    <ul>
+     <li><b>Mode:</b> Change from MQTT to <code>HTTP</code></li>
+     <li><b>TrackerID:</b> Your 2-letter initials (e.g., <code>LR</code>)</li>
+     <li><b>UserID:</b> Your first name in lowercase (e.g., <code>luke</code>)</li>
+     <li><b>Password:</b> <span class="secret-box">[Ask Group Chat for Secret Code]</span></li>
+     <li><b>URL:</b> <code>https://snowwar.lukerosner.com/api/location</code></li>
+    </ul>
+   </li>
+   <li>Tap <b>Back</b> to save. On the bottom-left of the map screen, tap the mode button until it says <b>Move</b> or <b>Significant</b>.</li>
+   <li>Tap the upward arrow <b>(↑)</b> in the top-right once to send your first GPS pin.</li>
+        <li><b>Background App Refresh:</b> Go to iPhone <b>Settings &gt; Apps &gt; OwnTracks</b> (or <b>General &gt; Background App Refresh</b>) and ensure <b>Background App Refresh</b> is toggled <b>ON</b>. Keep <b>Low Power Mode</b> off while playing so iOS doesn't pause updates.</li>
+      <li><b>Do Not Force-Close:</b> Leave OwnTracks running in the background—swiping it away from the app switcher stops iOS from sending location updates until you reopen it.</li>
+    </ol>
+ </div>
+
+ <div class="card">
+  <h2> Android Setup</h2>
+  <ol>
+   <li>Install <b>OwnTracks</b> from the Google Play Store.</li>
+   <li>Open Android <b>Settings → Apps → OwnTracks</b>:
+    <ul>
+     <li><b>Permissions → Location:</b> Set to <b>Allow all the time</b> + <b>Use precise location</b>.</li>
+     <li><b>App battery usage:</b> Set to <b>Unrestricted</b> so background pings aren't blocked.</li>
+    </ul>
+   </li>
+   <li>Open OwnTracks, tap the menu <b>() → Preferences → Connection</b>:
+    <ul>
+     <li><b>Mode:</b> <code>HTTP</code></li>
+     <li><b>Host:</b> <code>https://snowwar.lukerosner.com/api/location</code></li>
+     <li><b>Identification:</b>
+      <ul>
+       <li><b>Username:</b> Your first name in lowercase (e.g., <code>luke</code>)</li>
+       <li><b>Password:</b> <span class="secret-box">[Ask Group Chat for Secret Code]</span></li>
+       <li><b>Device ID:</b> <code>phone</code></li>
+       <li><b>Tracker ID:</b> Your 2-letter initials (e.g., <code>LR</code>)</li>
+      </ul>
+     </li>
+    </ul>
+   </li>
+   <li>Go back to the main map screen and tap the <b>Publish (⬆)</b> icon in the top-right to push your first pin.</li>
+  </ol>
+ </div>
+
+ <div class="card">
+    <h2>3. Signing In & Using the Radar</h2>
+    <ol>
+      <li>Open <code>https://snowwar.lukerosner.com</code> in your mobile browser.</li>
+      <li>On the <b>SNOWWAR LOGIN</b> screen, enter:
+        <ul>
+          <li><b>Username:</b> The exact lowercase <code>UserID</code> / <code>Username</code> you entered in OwnTracks (e.g., <code>luke</code>).</li>
+          <li><b>Passcode:</b> <span class="secret-box">[Ask Group Chat for Secret Code]</span></li>
+        </ul>
+      </li>
+      <li>Tap <b>Sign In as Player</b>. Your pin will appear on the map highlighted in purple with a gold ring.</li>
+      <li><b>30-Minute Active GPS Rule:</b> Your OwnTracks location must update at least once every 30 minutes. If your GPS goes stale for 30+ minutes, the radar locks and hides other players' pins until you push a fresh location update from OwnTracks.</li>
+      <li><b>Profile Picture:</b> Open <b>Menu -> Change Profile Pic</b> in the top-right corner to upload and crop a photo for your map pin.</li>
+      <li><b>Spectator Mode:</b> Friends who are not playing can enter the <span class="secret-box">[Secret Code]</span> and tap <b>Watch as Spectator</b> to view live locations and scores without running OwnTracks.</li>
+      <li><b>Home Screen Shortcut:</b> Use <b>Share -> Add to Home Screen</b> (iOS Safari) or <b>Menu -> Add to Home screen</b> (Android Chrome) for full-screen access.</li>
+    </ol>
+  </div>
+</body>
+</html>
