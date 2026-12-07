@@ -651,6 +651,18 @@
     .b-pending { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
     .b-contested { background: rgba(251, 113, 133, 0.18); color: #fda4af; }
 
+    .btn-cancel-hit {
+      background: rgba(251, 113, 133, 0.16);
+      border: 1px solid rgba(251, 113, 133, 0.48);
+      color: #fda4af;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
     /* Floating Glass Bottom Dock */
     .dock-wrap {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
@@ -1503,19 +1515,38 @@
       return `${Math.floor(diff / 86400)}d ago`;
     }
 
+    async function cancelPendingHit(hitId) {
+      if (!confirm("Cancel this pending hit report?")) return;
+      const res = await fetch(`/api/hits/${hitId}`, {
+        method: "DELETE",
+        headers: authHeaders()
+      });
+      if (res.ok) {
+        showToast("PENDING HIT CANCELED");
+        await refreshState();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.detail || "Could not cancel hit.");
+      }
+    }
+
     function renderTimeline() {
       const feed = document.getElementById("feedContainer");
       const hits = appState.recent_hits || [];
       feed.innerHTML = hits.length > 0 ? hits.map(h => {
         const verb = h.hit_type === "snipe" ? "sniped" : "tagged";
         const badgeCls = h.status === "confirmed" ? "b-confirmed" : (h.status === "contested" ? "b-contested" : "b-pending");
+        const canCancel = h.status === "pending" && h.attacker === currentUser;
         return `
           <div class="tl-item scroll-card st-${escapeHtml(h.status)}">
             <div>
               <div class="tl-text"><b>${escapeHtml(h.attacker)}</b> ${verb} <b>${escapeHtml(h.target)}</b> (+${h.points})</div>
               <div class="tl-meta">${timeAgo(h.created_at)} • ${h.hit_type.toUpperCase()}</div>
             </div>
-            <div class="badge ${badgeCls}">${escapeHtml(h.status)}</div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              ${canCancel ? `<button class="btn-cancel-hit" onclick="cancelPendingHit(${h.id})">Cancel</button>` : ""}
+              <div class="badge ${badgeCls}">${escapeHtml(h.status)}</div>
+            </div>
           </div>
         `;
       }).join("") : `<div style="color:var(--muted); text-align:center; padding:24px;">No hits logged yet.</div>`;

@@ -1,9 +1,12 @@
 .env
+.env.*
+!.env.example
 data/
-__pycache__/
-*.pyc
-*.pyo
 *.db
 *.db-wal
 *.db-shm
+*.pem
+*.key
+__pycache__/
+*.pyc
 .DS_Store

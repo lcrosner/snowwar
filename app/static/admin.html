@@ -93,13 +93,20 @@
     async function unlockAdmin() {
       const val = document.getElementById("adminPass").value.trim();
       if (val) adminSecret = val;
-      const res = await fetch("/api/state", { headers: { "X-Game-Secret": adminSecret } });
-      if (!res.ok) { alert("Invalid admin passcode."); return; }
+      const vRes = await fetch("/api/admin/verify", { headers: { "X-Admin-Secret": adminSecret } });
+      if (!vRes.ok) {
+        localStorage.removeItem("sw_admin");
+        alert("Invalid admin passcode.");
+        return;
+      }
       localStorage.setItem("sw_admin", adminSecret);
       document.getElementById("authCard").style.display = "none";
       document.getElementById("adminPanel").style.display = "block";
-      const data = await res.json();
-      renderAdmin(data);
+      const res = await fetch("/api/state", { headers: { "X-Admin-Secret": adminSecret } });
+      if (res.ok) {
+        const data = await res.json();
+        renderAdmin(data);
+      }
     }
 
     function renderAdmin(data) {

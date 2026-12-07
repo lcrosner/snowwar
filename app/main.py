@@ -322,6 +322,22 @@ def claim_hit(req: ClaimHitRequest, attacker: str = Depends(get_current_player))
     return {"ok": True}
 
 
+
+@app.delete("/api/hits/{hit_id}")
+def cancel_hit(hit_id: int, user: str = Depends(get_current_player)):
+    with get_db() as conn:
+        hit = conn.execute("SELECT * FROM hits WHERE id = ?", (hit_id,)).fetchone()
+        if not hit:
+            raise HTTPException(status_code=404, detail="Hit record not found.")
+        if hit["attacker"] != user:
+            raise HTTPException(status_code=403, detail="Only the player who logged this hit can cancel it.")
+        if hit["status"] != "pending":
+            raise HTTPException(status_code=400, detail="Only pending hits can be canceled.")
+        conn.execute("DELETE FROM hits WHERE id = ?", (hit_id,))
+        conn.commit()
+    return {"ok": True}
+
+
 @app.post("/api/hits/{hit_id}/resolve")
 def resolve_hit(hit_id: int, req: ResolveHitRequest, user: str = Depends(get_current_player)):
     with get_db() as conn:
@@ -414,6 +430,11 @@ def get_avatar(filename: str):
 
 
 # --- Admin Endpoints ---
+
+@app.get("/api/admin/verify")
+def admin_verify(_: str = Depends(verify_admin)):
+    return {"ok": True}
+
 
 @app.post("/api/admin/player")
 def admin_update_player(req: AdminScoreRequest, _: str = Depends(verify_admin)):
