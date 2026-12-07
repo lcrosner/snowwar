@@ -1,7 +1,10 @@
 import base64
 import glob
+import hashlib
+import hmac
 import io
 import os
+import secrets
 import sqlite3
 import time
 from typing import Optional
@@ -42,11 +45,20 @@ def init_db():
             CREATE TABLE IF NOT EXISTS players (
                 username TEXT PRIMARY KEY,
                 tid TEXT,
+                password_hash TEXT,
+                password_salt TEXT,
                 score INTEGER DEFAULT 0,
                 hits_given INTEGER DEFAULT 0,
                 hits_taken INTEGER DEFAULT 0,
                 avatar_url TEXT,
                 created_at INTEGER DEFAULT 0
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                created_at INTEGER NOT NULL
             )
         """)
         conn.execute("""
@@ -60,9 +72,10 @@ def init_db():
                 created_at INTEGER NOT NULL
             )
         """)
-        # Migrate legacy tables seamlessly if columns are missing
         existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(players)").fetchall()}
         for col_def in [
+            ("password_hash", "TEXT"),
+            ("password_salt", "TEXT"),
             ("score", "INTEGER DEFAULT 0"),
             ("hits_given", "INTEGER DEFAULT 0"),
             ("hits_taken", "INTEGER DEFAULT 0"),
@@ -79,14 +92,54 @@ def on_startup():
     init_db()
 
 
-def verify_secret(x_game_secret: Optional[str] = Header(None)):
-    if x_game_secret != GAME_SECRET:
-        raise HTTPException(status_code=401, detail="Invalid game passcode.")
-    return x_game_secret
+def hash_password(password: str, salt_hex: Optional[str] = None) -> tuple[str, str]:
+    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120_000)
+    return dk.hex(), salt.hex()
+
+
+def verify_password(password: str, stored_hash: Optional[str], stored_salt: Optional[str]) -> bool:
+    if not stored_hash or not stored_salt:
+        return False
+    computed, _ = hash_password(password, stored_salt)
+    return hmac.compare_digest(computed, stored_hash)
+
+
+def issue_session(conn: sqlite3.Connection, username: str) -> str:
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        "INSERT INTO sessions (token, username, created_at) VALUES (?, ?, ?)",
+        (token, username, int(time.time()))
+    )
+    return token
+
+
+def get_current_player(x_session_token: Optional[str] = Header(None)) -> str:
+    if not x_session_token:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    with get_db() as conn:
+        row = conn.execute("SELECT username FROM sessions WHERE token = ?", (x_session_token,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+        return row["username"]
+
+
+def verify_viewer(
+    x_session_token: Optional[str] = Header(None),
+    x_game_secret: Optional[str] = Header(None),
+) -> str:
+    if x_session_token:
+        with get_db() as conn:
+            row = conn.execute("SELECT username FROM sessions WHERE token = ?", (x_session_token,)).fetchone()
+            if row:
+                return row["username"]
+    if x_game_secret and hmac.compare_digest(x_game_secret, GAME_SECRET):
+        return "spectator"
+    raise HTTPException(status_code=401, detail="Unauthorized.")
 
 
 def verify_admin(x_admin_secret: Optional[str] = Header(None)):
-    if x_admin_secret != ADMIN_SECRET:
+    if not x_admin_secret or not hmac.compare_digest(x_admin_secret, ADMIN_SECRET):
         raise HTTPException(status_code=401, detail="Invalid admin passcode.")
     return x_admin_secret
 
@@ -102,23 +155,31 @@ def purge_user_avatars(username: str):
 
 # --- Models ---
 
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    invite_code: str
+
+
 class LoginRequest(BaseModel):
     username: str
+    password: str
+
+
+class SpectatorRequest(BaseModel):
+    invite_code: str
 
 
 class ClaimHitRequest(BaseModel):
-    attacker: str
     target: str
-    hit_type: str = "standard"  # "standard" (+1) or "snipe" (+2)
+    hit_type: str = "standard"
 
 
 class ResolveHitRequest(BaseModel):
-    username: str
-    action: str  # "confirm" or "contest"
+    action: str
 
 
 class AvatarUpdateRequest(BaseModel):
-    username: str
     avatar_data: str
 
 
@@ -129,27 +190,80 @@ class AdminScoreRequest(BaseModel):
     hits_taken: int
 
 
-# --- Public & Player API ---
+class AdminResetPasswordRequest(BaseModel):
+    username: str
+    new_password: str
 
-@app.post("/api/login")
-def player_login(req: LoginRequest, _: str = Depends(verify_secret)):
+
+# --- Auth Endpoints ---
+
+@app.post("/api/auth/register")
+def register_user(req: RegisterRequest):
+    if not hmac.compare_digest(req.invite_code.strip(), GAME_SECRET):
+        raise HTTPException(status_code=403, detail="Invalid game invite code.")
+
     u = req.username.lower().strip()
-    if not u:
-        raise HTTPException(status_code=400, detail="Username is required.")
-    if u != "spectator":
-        with get_db() as conn:
-            row = conn.execute("SELECT username FROM players WHERE username = ?", (u,)).fetchone()
-            if not row:
-                conn.execute(
-                    "INSERT INTO players (username, tid, score, hits_given, hits_taken, created_at) VALUES (?, ?, 0, 0, 0, ?)",
-                    (u, u[:2].upper(), int(time.time()))
-                )
-                conn.commit()
-    return {"ok": True, "username": u}
+    if not u or len(u) < 2 or len(u) > 20 or not u.isalnum():
+        raise HTTPException(status_code=400, detail="Username must be 2–20 letters or numbers.")
+    if u in {"spectator", "admin"}:
+        raise HTTPException(status_code=400, detail="That username is reserved.")
+    if len(req.password) < 4:
+        raise HTTPException(status_code=400, detail="Password must be at least 4 characters.")
 
+    pw_hash, pw_salt = hash_password(req.password)
+    now = int(time.time())
+
+    with get_db() as conn:
+        existing = conn.execute("SELECT username FROM players WHERE username = ?", (u,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="Username already taken. Try signing in.")
+        conn.execute(
+            """INSERT INTO players (username, tid, password_hash, password_salt, score, hits_given, hits_taken, created_at)
+               VALUES (?, ?, ?, ?, 0, 0, 0, ?)""",
+            (u, u[:2].upper(), pw_hash, pw_salt, now)
+        )
+        token = issue_session(conn, u)
+        conn.commit()
+    return {"ok": True, "username": u, "token": token}
+
+
+@app.post("/api/auth/login")
+def login_user(req: LoginRequest):
+    u = req.username.lower().strip()
+    if not u or not req.password:
+        raise HTTPException(status_code=400, detail="Enter your username and password.")
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT username, password_hash, password_salt FROM players WHERE username = ?", (u,)
+        ).fetchone()
+        if not row or not verify_password(req.password, row["password_hash"], row["password_salt"]):
+            raise HTTPException(status_code=401, detail="Invalid username or password.")
+        token = issue_session(conn, u)
+        conn.commit()
+    return {"ok": True, "username": u, "token": token}
+
+
+@app.post("/api/auth/spectator")
+def spectator_login(req: SpectatorRequest):
+    if not hmac.compare_digest(req.invite_code.strip(), GAME_SECRET):
+        raise HTTPException(status_code=403, detail="Invalid game invite code.")
+    return {"ok": True, "username": "spectator", "game_secret": GAME_SECRET}
+
+
+@app.post("/api/auth/logout")
+def logout_user(x_session_token: Optional[str] = Header(None)):
+    if x_session_token:
+        with get_db() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (x_session_token,))
+            conn.commit()
+    return {"ok": True}
+
+
+# --- Game & Player Endpoints ---
 
 @app.get("/api/state")
-def get_state(_: str = Depends(verify_secret)):
+def get_state(viewer: str = Depends(verify_viewer)):
     with get_db() as conn:
         players = [
             dict(r) for r in conn.execute("""
@@ -178,6 +292,7 @@ def get_state(_: str = Depends(verify_secret)):
             """).fetchall()
         ]
     return {
+        "viewer": viewer,
         "players": players,
         "pending_hits": pending_hits,
         "recent_hits": recent_hits,
@@ -186,12 +301,9 @@ def get_state(_: str = Depends(verify_secret)):
 
 
 @app.post("/api/hits/claim")
-def claim_hit(req: ClaimHitRequest, _: str = Depends(verify_secret)):
-    att = req.attacker.lower().strip()
+def claim_hit(req: ClaimHitRequest, attacker: str = Depends(get_current_player)):
     tgt = req.target.lower().strip()
-    if not att or att == "spectator":
-        raise HTTPException(status_code=403, detail="Spectators cannot log hits.")
-    if not tgt or att == tgt:
+    if not tgt or attacker == tgt:
         raise HTTPException(status_code=400, detail="Invalid target.")
 
     pts = 2 if req.hit_type == "snipe" else 1
@@ -204,18 +316,14 @@ def claim_hit(req: ClaimHitRequest, _: str = Depends(verify_secret)):
             raise HTTPException(status_code=404, detail="Target player not found.")
         conn.execute(
             "INSERT INTO hits (attacker, target, hit_type, points, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-            (att, tgt, htype, pts, now)
+            (attacker, tgt, htype, pts, now)
         )
         conn.commit()
     return {"ok": True}
 
 
 @app.post("/api/hits/{hit_id}/resolve")
-def resolve_hit(hit_id: int, req: ResolveHitRequest, _: str = Depends(verify_secret)):
-    user = req.username.lower().strip()
-    if not user or user == "spectator":
-        raise HTTPException(status_code=403, detail="Spectators cannot resolve hits.")
-
+def resolve_hit(hit_id: int, req: ResolveHitRequest, user: str = Depends(get_current_player)):
     with get_db() as conn:
         hit = conn.execute("SELECT * FROM hits WHERE id = ?", (hit_id,)).fetchone()
         if not hit:
@@ -244,7 +352,7 @@ def resolve_hit(hit_id: int, req: ResolveHitRequest, _: str = Depends(verify_sec
 
 
 @app.post("/api/avatar/normalize")
-async def normalize_avatar_file(file: UploadFile = File(...), _: str = Depends(verify_secret)):
+async def normalize_avatar_file(file: UploadFile = File(...), _: str = Depends(get_current_player)):
     try:
         raw = await file.read()
         img = Image.open(io.BytesIO(raw))
@@ -259,10 +367,7 @@ async def normalize_avatar_file(file: UploadFile = File(...), _: str = Depends(v
 
 
 @app.post("/api/avatar")
-def save_avatar(req: AvatarUpdateRequest, _: str = Depends(verify_secret)):
-    u = req.username.lower().strip()
-    if not u or u == "spectator":
-        raise HTTPException(status_code=403, detail="Spectators cannot set profile pictures.")
+def save_avatar(req: AvatarUpdateRequest, u: str = Depends(get_current_player)):
     if not req.avatar_data.startswith("data:image/"):
         raise HTTPException(status_code=400, detail="Invalid image format.")
 
@@ -285,19 +390,13 @@ def save_avatar(req: AvatarUpdateRequest, _: str = Depends(verify_secret)):
 
     avatar_url = f"/api/avatar/{filename}"
     with get_db() as conn:
-        cur = conn.execute("UPDATE players SET avatar_url = ? WHERE username = ?", (avatar_url, u))
-        if cur.rowcount == 0:
-            conn.execute(
-                "INSERT INTO players (username, tid, avatar_url, created_at) VALUES (?, ?, ?, ?)",
-                (u, u[:2].upper(), avatar_url, int(time.time()))
-            )
+        conn.execute("UPDATE players SET avatar_url = ? WHERE username = ?", (avatar_url, u))
         conn.commit()
     return {"ok": True, "avatar_url": avatar_url}
 
 
-@app.delete("/api/avatar/{username}")
-def delete_avatar(username: str, _: str = Depends(verify_secret)):
-    u = username.lower().strip()
+@app.delete("/api/avatar")
+def delete_avatar(u: str = Depends(get_current_player)):
     purge_user_avatars(u)
     with get_db() as conn:
         conn.execute("UPDATE players SET avatar_url = NULL WHERE username = ?", (u,))
@@ -314,7 +413,7 @@ def get_avatar(filename: str):
     return FileResponse(filepath, headers={"Cache-Control": "public, max-age=86400"})
 
 
-# --- Admin API ---
+# --- Admin Endpoints ---
 
 @app.post("/api/admin/player")
 def admin_update_player(req: AdminScoreRequest, _: str = Depends(verify_admin)):
@@ -328,12 +427,29 @@ def admin_update_player(req: AdminScoreRequest, _: str = Depends(verify_admin)):
     return {"ok": True}
 
 
+@app.post("/api/admin/player/password")
+def admin_reset_password(req: AdminResetPasswordRequest, _: str = Depends(verify_admin)):
+    u = req.username.lower().strip()
+    if len(req.new_password) < 4:
+        raise HTTPException(status_code=400, detail="New password must be at least 4 characters.")
+    pw_hash, pw_salt = hash_password(req.new_password)
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE players SET password_hash = ?, password_salt = ? WHERE username = ?",
+            (pw_hash, pw_salt, u)
+        )
+        conn.execute("DELETE FROM sessions WHERE username = ?", (u,))
+        conn.commit()
+    return {"ok": True}
+
+
 @app.delete("/api/admin/player/{username}")
 def admin_delete_player(username: str, _: str = Depends(verify_admin)):
     u = username.lower().strip()
     purge_user_avatars(u)
     with get_db() as conn:
         conn.execute("DELETE FROM players WHERE username = ?", (u,))
+        conn.execute("DELETE FROM sessions WHERE username = ?", (u,))
         conn.commit()
     return {"ok": True}
 

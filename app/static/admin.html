@@ -40,9 +40,10 @@
     }
     button {
       font-family: 'Space Grotesk', sans-serif; border: none; border-radius: 11px;
-      padding: 10px 14px; font-weight: 700; cursor: pointer; font-size: 0.84rem;
+      padding: 10px 12px; font-weight: 700; cursor: pointer; font-size: 0.82rem;
     }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #030b17; font-weight: 800; }
+    .btn-ghost { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; }
     .btn-success { background: #34d399; color: #031911; font-weight: 800; }
     .btn-danger { background: rgba(251, 113, 133, 0.16); border: 1px solid rgba(251, 113, 133, 0.5); color: #fecdd3; }
     .row {
@@ -51,7 +52,7 @@
     }
     .row:last-child { border-bottom: none; }
     .stat-inputs { display: flex; gap: 6px; align-items: center; }
-    .stat-inputs input { width: 62px; text-align: center; padding: 7px; }
+    .stat-inputs input { width: 58px; text-align: center; padding: 7px; }
     label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: #94a3b8; display: block; text-align: center; margin-bottom: 2px; }
   </style>
 </head>
@@ -76,7 +77,7 @@
     </div>
 
     <div class="card">
-      <h2>Roster Telemetry</h2>
+      <h2>Roster & Account Controls</h2>
       <div id="playerList"></div>
     </div>
 
@@ -87,13 +88,13 @@
   </div>
 
   <script>
-    let adminSecret = localStorage.getItem("sw_admin") || localStorage.getItem("sw_secret") || "";
+    let adminSecret = localStorage.getItem("sw_admin") || "";
 
     async function unlockAdmin() {
       const val = document.getElementById("adminPass").value.trim();
       if (val) adminSecret = val;
       const res = await fetch("/api/state", { headers: { "X-Game-Secret": adminSecret } });
-      if (!res.ok) { alert("Invalid passcode."); return; }
+      if (!res.ok) { alert("Invalid admin passcode."); return; }
       localStorage.setItem("sw_admin", adminSecret);
       document.getElementById("authCard").style.display = "none";
       document.getElementById("adminPanel").style.display = "block";
@@ -128,6 +129,7 @@
           </div>
           <div style="display:flex; gap:6px;">
             <button class="btn-primary" onclick="savePlayer('${p.username}')">Save</button>
+            <button class="btn-ghost" onclick="resetPlayerPassword('${p.username}')">PW</button>
             <button class="btn-danger" onclick="deletePlayer('${p.username}')">Del</button>
           </div>
         </div>
@@ -152,6 +154,18 @@
         body: JSON.stringify({ username: u, score, hits_given, hits_taken })
       });
       unlockAdmin();
+    }
+
+    async function resetPlayerPassword(u) {
+      const new_password = prompt(`Enter new password for ${u} (min 4 chars):`);
+      if (!new_password) return;
+      const res = await fetch("/api/admin/player/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Secret": adminSecret },
+        body: JSON.stringify({ username: u, new_password })
+      });
+      if (res.ok) alert(`Password updated for ${u}.`);
+      else alert("Password must be at least 4 characters.");
     }
 
     async function deletePlayer(u) {

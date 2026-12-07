@@ -117,6 +117,19 @@
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 4px 18px rgba(56, 189, 248, 0.35));
     }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: rgba(5, 8, 17, 0.7); border: 1px solid var(--border);
+      border-radius: 14px; padding: 4px;
+    }
+    .auth-tab {
+      background: transparent; color: var(--muted); padding: 9px;
+      border-radius: 10px; font-size: 0.82rem; font-weight: 800;
+    }
+    .auth-tab.active {
+      background: rgba(56, 189, 248, 0.18); color: #fff;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+    }
     .field-group { display: flex; flex-direction: column; gap: 6px; }
     .field-group label {
       font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
@@ -625,19 +638,30 @@
 
   <!-- Login Gate -->
   <div id="login-gate">
-    <form class="login-card login-stagger" onsubmit="event.preventDefault(); submitLogin(false);">
+    <form class="login-card login-stagger" onsubmit="event.preventDefault(); handleAuthSubmit();">
       <div class="hud-kicker">ARCTIC COMBAT TELEMETRY</div>
       <div class="brand-title">SNOWWAR</div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tabAuthLogin" onclick="setAuthMode('login')">Sign In</button>
+        <button type="button" class="auth-tab" id="tabAuthRegister" onclick="setAuthMode('register')">Create Account</button>
+      </div>
+
       <div class="field-group">
-        <label>Callsign</label>
-        <input id="loginUser" type="text" placeholder="Enter your name" autocomplete="username" autocapitalize="none" />
+        <label>Username</label>
+        <input id="loginUser" type="text" placeholder="Letters & numbers (2-20)" autocomplete="username" autocapitalize="none" />
       </div>
       <div class="field-group">
-        <label>Access Code</label>
-        <input id="loginPass" type="password" placeholder="Enter game passcode" autocomplete="current-password" />
+        <label>Password</label>
+        <input id="loginPass" type="password" placeholder="Enter password" autocomplete="current-password" />
       </div>
-      <button type="submit" class="btn-arena">ENTER ARENA</button>
-      <button type="button" class="btn-ghost" onclick="submitLogin(true)">Watch as Spectator</button>
+      <div class="field-group" id="inviteCodeGroup" style="display:none;">
+        <label>Game Invite Code</label>
+        <input id="loginInvite" type="password" placeholder="Shared game passcode" />
+      </div>
+
+      <button type="submit" class="btn-arena" id="authSubmitBtn">SIGN IN</button>
+      <button type="button" class="btn-ghost" onclick="promptSpectator()">Watch as Spectator</button>
       <div id="loginError"></div>
     </form>
   </div>
@@ -769,13 +793,104 @@
 
   <script>
     let currentUser = localStorage.getItem("sw_user") || "";
+    let sessionToken = localStorage.getItem("sw_token") || "";
     let gameSecret = localStorage.getItem("sw_secret") || "";
+    let authMode = "login";
     let selectedHitType = "standard";
-    let activeTab = "standings";
     let appState = null;
     let prevRanks = {};
     let displayedScores = {};
 
+    function authHeaders(extra = {}) {
+      const h = { ...extra };
+      if (sessionToken) h["X-Session-Token"] = sessionToken;
+      if (gameSecret) h["X-Game-Secret"] = gameSecret;
+      return h;
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("loginError").textContent = "";
+      document.getElementById("tabAuthLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabAuthRegister").classList.toggle("active", mode === "register");
+      document.getElementById("inviteCodeGroup").style.display = mode === "register" ? "flex" : "none";
+      document.getElementById("loginPass").autocomplete = mode === "register" ? "new-password" : "current-password";
+      document.getElementById("authSubmitBtn").textContent = mode === "register" ? "CREATE ACCOUNT" : "SIGN IN";
+    }
+
+    async function handleAuthSubmit() {
+      const errEl = document.getElementById("loginError");
+      errEl.textContent = "";
+      const username = document.getElementById("loginUser").value.trim().toLowerCase();
+      const password = document.getElementById("loginPass").value;
+      const invite_code = document.getElementById("loginInvite").value.trim();
+
+      if (!username || !password) {
+        errEl.textContent = "Enter your username and password.";
+        return;
+      }
+
+      const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const payload = authMode === "register" ? { username, password, invite_code } : { username, password };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errEl.textContent = data.detail || "Authentication failed.";
+        return;
+      }
+
+      currentUser = data.username;
+      sessionToken = data.token;
+      gameSecret = "";
+      localStorage.setItem("sw_user", currentUser);
+      localStorage.setItem("sw_token", sessionToken);
+      localStorage.removeItem("sw_secret");
+
+      applyUserChrome();
+      document.getElementById("login-gate").style.display = "none";
+      spawnIceBurst(window.innerWidth / 2, window.innerHeight / 2, "#38bdf8");
+      await refreshState();
+    }
+
+    async function promptSpectator() {
+      const code = prompt("Enter the Game Invite Code to spectate:");
+      if (!code) return;
+      const res = await fetch("/api/auth/spectator", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_code: code.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        document.getElementById("loginError").textContent = data.detail || "Invalid invite code.";
+        return;
+      }
+      currentUser = "spectator";
+      sessionToken = "";
+      gameSecret = data.game_secret;
+      localStorage.setItem("sw_user", "spectator");
+      localStorage.setItem("sw_secret", gameSecret);
+      localStorage.removeItem("sw_token");
+
+      applyUserChrome();
+      document.getElementById("login-gate").style.display = "none";
+      await refreshState();
+    }
+
+    async function logout() {
+      if (sessionToken) {
+        await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() }).catch(() => {});
+      }
+      localStorage.removeItem("sw_user");
+      localStorage.removeItem("sw_token");
+      localStorage.removeItem("sw_secret");
+      location.reload();
+    }
     /* --- 1. Interactive Blizzard & Ice-Burst Particle Engine --- */
     const fxCanvas = document.getElementById("fxCanvas");
     const fxCtx = fxCanvas.getContext("2d");
@@ -954,43 +1069,6 @@
     }
 
     /* --- 3. Auth & State Sync --- */
-    async function submitLogin(asSpectator) {
-      const errEl = document.getElementById("loginError");
-      errEl.textContent = "";
-      const pass = document.getElementById("loginPass").value.trim();
-      const rawUser = document.getElementById("loginUser").value.trim().toLowerCase();
-
-      if (!pass) { errEl.textContent = "Enter the access passcode."; return; }
-      const user = asSpectator ? "spectator" : rawUser;
-      if (!user) { errEl.textContent = "Enter your callsign."; return; }
-
-      const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Game-Secret": pass },
-        body: JSON.stringify({ username: user })
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        errEl.textContent = data.detail || "Access denied.";
-        return;
-      }
-
-      currentUser = user;
-      gameSecret = pass;
-      localStorage.setItem("sw_user", currentUser);
-      localStorage.setItem("sw_secret", gameSecret);
-      applyUserChrome();
-      document.getElementById("login-gate").style.display = "none";
-      spawnIceBurst(window.innerWidth / 2, window.innerHeight / 2, "#38bdf8");
-      await refreshState();
-    }
-
-    function logout() {
-      localStorage.removeItem("sw_user");
-      localStorage.removeItem("sw_secret");
-      location.reload();
-    }
-
     function applyUserChrome() {
       const isSpec = currentUser === "spectator";
       document.getElementById("headerUsername").textContent = isSpec ? "SPECTATOR" : currentUser.toUpperCase();
@@ -1001,8 +1079,8 @@
     }
 
     async function refreshState() {
-      if (!currentUser || !gameSecret) return;
-      const res = await fetch("/api/state", { headers: { "X-Game-Secret": gameSecret } });
+      if (!currentUser || (!sessionToken && !gameSecret)) return;
+      const res = await fetch("/api/state", { headers: authHeaders() });
       if (res.status === 401) { logout(); return; }
       if (!res.ok) return;
       appState = await res.json();
@@ -1225,8 +1303,8 @@
     async function fireHitClaim(target) {
       const res = await fetch("/api/hits/claim", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
-        body: JSON.stringify({ attacker: currentUser, target, hit_type: selectedHitType })
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ target, hit_type: selectedHitType })
       });
       if (res.ok) {
         showToast(`TAG SENT -> ${target.toUpperCase()}`);
@@ -1241,8 +1319,8 @@
     async function resolveHit(hitId, action) {
       const res = await fetch(`/api/hits/${hitId}/resolve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
-        body: JSON.stringify({ username: currentUser, action })
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ action })
       });
       if (res.ok) {
         if (action === "confirm") {
@@ -1363,7 +1441,7 @@
         fd.append("file", rawFile);
         const res = await fetch("/api/avatar/normalize", {
           method: "POST",
-          headers: { "X-Game-Secret": gameSecret },
+          headers: authHeaders(),
           body: fd
         });
         const d = await res.json().catch(() => ({}));
@@ -1422,8 +1500,8 @@
       out.getContext("2d").drawImage(document.getElementById("cropCanvas"), 0, 0, 160, 160);
       const res = await fetch("/api/avatar", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Game-Secret": gameSecret },
-        body: JSON.stringify({ username: currentUser, avatar_data: out.toDataURL("image/jpeg", 0.85) })
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ avatar_data: out.toDataURL("image/jpeg", 0.85) })
       });
       btn.textContent = "Deploy";
       if (res.ok) {
@@ -1435,9 +1513,9 @@
 
     async function removeAvatar() {
       if (!confirm("Remove your profile photo?")) return;
-      const res = await fetch(`/api/avatar/${encodeURIComponent(currentUser)}`, {
+      const res = await fetch(`/api/avatar`, {
         method: "DELETE",
-        headers: { "X-Game-Secret": gameSecret }
+        headers: authHeaders()
       });
       if (res.ok) {
         closeCropModal();
@@ -1447,7 +1525,7 @@
     }
 
     // Boot
-    if (currentUser && gameSecret) {
+    if (currentUser && (sessionToken || gameSecret)) {
       applyUserChrome();
       document.getElementById("login-gate").style.display = "none";
       refreshState();
