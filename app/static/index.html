@@ -3,29 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#050811" />
+  <meta name="theme-color" content="#040711" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>SNOWWAR // TACTICAL HUD</title>
+  <title>SNOWWAR</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #050811;
-      --surface: rgba(13, 20, 36, 0.72);
-      --surface-solid: #0d1424;
-      --surface-2: rgba(26, 38, 66, 0.75);
+      --bg: #040711;
+      --surface: rgba(12, 19, 36, 0.72);
+      --surface-solid: #0c1324;
+      --surface-2: rgba(24, 36, 64, 0.78);
       --border: rgba(148, 163, 184, 0.16);
-      --border-bright: rgba(56, 189, 248, 0.45);
+      --border-bright: rgba(56, 189, 248, 0.5);
       --text: #f8fafc;
       --muted: #94a3b8;
       --ice: #38bdf8;
-      --ice-glow: rgba(56, 189, 248, 0.35);
+      --ice-glow: rgba(56, 189, 248, 0.38);
       --crimson: #fb7185;
-      --crimson-glow: rgba(251, 113, 133, 0.35);
+      --crimson-glow: rgba(251, 113, 133, 0.38);
       --gold: #fbbf24;
-      --gold-glow: rgba(251, 191, 36, 0.32);
+      --gold-glow: rgba(251, 191, 36, 0.35);
       --silver: #cbd5e1;
       --bronze: #d97706;
       --emerald: #34d399;
@@ -37,7 +37,12 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
-    html, body {
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+    }
+
+    body {
       background: var(--bg);
       color: var(--text);
       font-family: var(--font-display);
@@ -47,15 +52,46 @@
       user-select: none;
     }
 
-    /* Ambient Mesh + Interactive Blizzard Canvas */
+    /* Animated Glacial Aurora & Grid Mesh */
     #bg-mesh {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:
-        radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
-        radial-gradient(circle at 85% 28%, rgba(99, 102, 241, 0.11) 0%, transparent 48%),
-        radial-gradient(circle at 50% 95%, rgba(14, 165, 233, 0.12) 0%, transparent 50%),
-        #050811;
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      background: #040711;
     }
+    .aurora-blob {
+      position: absolute; border-radius: 50%; filter: blur(85px); opacity: 0.42;
+      animation: auroraDrift 16s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    .aurora-1 {
+      width: 340px; height: 340px; top: -80px; left: -60px;
+      background: radial-gradient(circle, #0284c7, transparent 70%);
+    }
+    .aurora-2 {
+      width: 380px; height: 380px; top: 28%; right: -110px;
+      background: radial-gradient(circle, #4f46e5, transparent 70%);
+      animation-delay: -5s; animation-duration: 21s;
+    }
+    .aurora-3 {
+      width: 320px; height: 320px; bottom: -60px; left: 15%;
+      background: radial-gradient(circle, #0ea5e9, transparent 70%);
+      animation-delay: -10s; animation-duration: 19s;
+    }
+    @keyframes auroraDrift {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(28px, 36px, 0) scale(1.12); }
+      100% { transform: translate3d(-22px, 18px, 0) scale(0.95); }
+    }
+
+    .grid-overlay {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: radial-gradient(ellipse at 50% 25%, black 30%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 25%, black 30%, transparent 80%);
+    }
+
     #fxCanvas {
       position: fixed; inset: 0; z-index: 1; pointer-events: none;
     }
@@ -64,8 +100,8 @@
     #frostFlash {
       position: fixed; inset: 0; z-index: 9800; pointer-events: none;
       opacity: 0;
-      background: radial-gradient(circle, transparent 42%, rgba(56, 189, 248, 0.55) 100%);
-      box-shadow: inset 0 0 80px rgba(186, 230, 253, 0.8);
+      background: radial-gradient(circle, transparent 40%, rgba(56, 189, 248, 0.6) 100%);
+      box-shadow: inset 0 0 90px rgba(186, 230, 253, 0.85);
       transition: opacity 0.55s ease-out;
     }
     #frostFlash.active { opacity: 1; transition: none; }
@@ -74,34 +110,35 @@
     #login-gate {
       position: fixed; inset: 0; z-index: 9000;
       display: flex; align-items: center; justify-content: center; padding: 20px;
-      background: rgba(5, 8, 17, 0.72);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      background: rgba(4, 7, 17, 0.74);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
     }
     .login-card {
       width: 100%; max-width: 390px;
-      background: linear-gradient(165deg, rgba(19, 29, 52, 0.88), rgba(9, 14, 26, 0.94));
-      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: linear-gradient(165deg, rgba(18, 28, 52, 0.9), rgba(8, 12, 24, 0.95));
+      border: 1px solid rgba(56, 189, 248, 0.28);
       border-radius: 28px;
-      padding: 32px 24px;
-      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      display: flex; flex-direction: column; gap: 16px;
+      padding: 30px 24px;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      display: flex; flex-direction: column; gap: 15px;
       animation: cardRise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
     }
     @keyframes cardRise {
-      from { opacity: 0; transform: translateY(24px) scale(0.97); }
+      from { opacity: 0; transform: translateY(26px) scale(0.96); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
     .login-stagger > * {
       opacity: 0;
       animation: itemFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    .login-stagger > *:nth-child(1) { animation-delay: 0.06s; }
-    .login-stagger > *:nth-child(2) { animation-delay: 0.12s; }
-    .login-stagger > *:nth-child(3) { animation-delay: 0.18s; }
-    .login-stagger > *:nth-child(4) { animation-delay: 0.24s; }
-    .login-stagger > *:nth-child(5) { animation-delay: 0.30s; }
-    .login-stagger > *:nth-child(6) { animation-delay: 0.36s; }
+    .login-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+    .login-stagger > *:nth-child(2) { animation-delay: 0.10s; }
+    .login-stagger > *:nth-child(3) { animation-delay: 0.15s; }
+    .login-stagger > *:nth-child(4) { animation-delay: 0.20s; }
+    .login-stagger > *:nth-child(5) { animation-delay: 0.25s; }
+    .login-stagger > *:nth-child(6) { animation-delay: 0.30s; }
+    .login-stagger > *:nth-child(7) { animation-delay: 0.35s; }
     @keyframes itemFade {
       from { opacity: 0; transform: translateY(12px); }
       to { opacity: 1; transform: translateY(0); }
@@ -112,14 +149,14 @@
       letter-spacing: 0.22em; text-transform: uppercase; color: var(--ice); text-align: center;
     }
     .brand-title {
-      font-size: 2.15rem; font-weight: 800; letter-spacing: 0.1em; text-align: center; line-height: 1;
+      font-size: 2.2rem; font-weight: 800; letter-spacing: 0.1em; text-align: center; line-height: 1;
       background: linear-gradient(135deg, #ffffff 15%, #bae6fd 55%, #38bdf8 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 4px 18px rgba(56, 189, 248, 0.35));
+      filter: drop-shadow(0 4px 20px rgba(56, 189, 248, 0.4));
     }
     .auth-tabs {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      background: rgba(5, 8, 17, 0.7); border: 1px solid var(--border);
+      background: rgba(4, 7, 17, 0.75); border: 1px solid var(--border);
       border-radius: 14px; padding: 4px;
     }
     .auth-tab {
@@ -127,7 +164,7 @@
       border-radius: 10px; font-size: 0.82rem; font-weight: 800;
     }
     .auth-tab.active {
-      background: rgba(56, 189, 248, 0.18); color: #fff;
+      background: rgba(56, 189, 248, 0.2); color: #fff;
       border: 1px solid rgba(56, 189, 248, 0.45);
     }
     .field-group { display: flex; flex-direction: column; gap: 6px; }
@@ -136,18 +173,18 @@
       text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted);
     }
     input {
-      width: 100%; background: rgba(5, 8, 17, 0.75); border: 1px solid var(--border);
+      width: 100%; background: rgba(4, 7, 17, 0.78); border: 1px solid var(--border);
       color: var(--text); border-radius: 14px; padding: 14px 15px;
       font-family: var(--font-display); font-size: 1rem; font-weight: 600;
       outline: none; transition: border-color 0.2s, box-shadow 0.2s;
     }
     input:focus {
       border-color: var(--ice);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
     }
     button {
       font-family: var(--font-display); font-weight: 700; border: none; border-radius: 14px;
-      cursor: pointer; transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
+      cursor: pointer; transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
     }
     button:active { transform: scale(0.96); }
 
@@ -155,16 +192,16 @@
       position: relative; overflow: hidden;
       background: linear-gradient(135deg, #0284c7 0%, #38bdf8 50%, #7dd3fc 100%);
       color: #030b17; padding: 15px; font-size: 1rem; font-weight: 800; letter-spacing: 0.04em;
-      box-shadow: 0 10px 26px var(--ice-glow);
+      box-shadow: 0 10px 28px var(--ice-glow);
     }
     .btn-arena::after {
       content: ""; position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
       transform: skewX(-22deg);
-      animation: sheenSweep 3.4s infinite;
+      animation: sheenSweep 3.2s infinite;
     }
     @keyframes sheenSweep {
-      0%, 65% { left: -120%; }
+      0%, 62% { left: -120%; }
       100% { left: 160%; }
     }
     .btn-ghost {
@@ -179,16 +216,42 @@
       display: flex; flex-direction: column; min-height: 100dvh;
     }
 
-    /* Top Tactical Header */
+    /* Sticky Scroll-Reactive Top Header + Laser Scroll Progress Bar */
     header {
       position: sticky; top: 0; z-index: 100;
-      padding: calc(10px + var(--safe-top)) 16px 10px;
-      background: rgba(5, 8, 17, 0.72);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      padding: calc(11px + var(--safe-top)) 16px 11px;
+      background: rgba(4, 7, 17, 0.68);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
+      transition: padding 0.25s ease, background 0.25s ease;
     }
+    header.scrolled {
+      padding-top: calc(7px + var(--safe-top));
+      padding-bottom: 8px;
+      background: rgba(4, 7, 17, 0.92);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    .scroll-progress-bar {
+      position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #a5f3fc);
+      box-shadow: 0 0 12px var(--ice);
+      transform-origin: left center;
+      transform: scaleX(0);
+      pointer-events: none;
+    }
+    @supports (animation-timeline: scroll()) {
+      .scroll-progress-bar {
+        animation: growScrollBar linear both;
+        animation-timeline: scroll(root block);
+      }
+      @keyframes growScrollBar {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+      }
+    }
+
     .brand-lockup { display: flex; align-items: center; gap: 9px; }
     .pulse-dot {
       width: 8px; height: 8px; border-radius: 50%; background: var(--ice);
@@ -200,7 +263,7 @@
       50% { opacity: 0.45; transform: scale(0.8); }
     }
     .logo-text {
-      font-weight: 800; font-size: 1.12rem; letter-spacing: 0.12em;
+      font-weight: 800; font-size: 1.14rem; letter-spacing: 0.12em;
       background: linear-gradient(90deg, #fff, #bae6fd);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
@@ -216,7 +279,7 @@
       width: 26px; height: 26px; border-radius: 50%; background: #1e293b;
       display: flex; align-items: center; justify-content: center;
       font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
-      overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.4);
+      overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.45);
     }
     .avatar-sm img, .avatar-md img, .avatar-lg img, .avatar-xl img {
       width: 100%; height: 100%; object-fit: cover;
@@ -226,10 +289,10 @@
     .menu-wrap { position: relative; }
     #navDropdown {
       position: absolute; right: 0; top: 44px; width: 215px;
-      background: rgba(13, 20, 36, 0.96); backdrop-filter: blur(20px);
+      background: rgba(12, 19, 36, 0.96); backdrop-filter: blur(22px);
       border: 1px solid var(--border); border-radius: 18px; padding: 6px;
       display: none; flex-direction: column; gap: 3px;
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.75); z-index: 400;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78); z-index: 400;
       transform-origin: top right;
       animation: dropPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -248,17 +311,17 @@
     /* Main Content */
     main {
       flex: 1; width: 100%; max-width: 540px; margin: 0 auto;
-      padding: 14px 16px calc(98px + var(--safe-bottom));
-      display: flex; flex-direction: column; gap: 14px;
+      padding: 14px 16px calc(104px + var(--safe-bottom));
+      display: flex; flex-direction: column; gap: 15px;
     }
 
     /* Incoming Tag Alert Card */
     #pendingBanner {
       display: none; flex-direction: column; gap: 12px;
-      background: linear-gradient(145deg, rgba(251, 113, 133, 0.2), rgba(15, 23, 42, 0.9));
-      border: 1px solid rgba(251, 113, 133, 0.55);
+      background: linear-gradient(145deg, rgba(251, 113, 133, 0.22), rgba(12, 19, 36, 0.92));
+      border: 1px solid rgba(251, 113, 133, 0.6);
       border-radius: 20px; padding: 15px 16px;
-      box-shadow: 0 12px 32px rgba(251, 113, 133, 0.22);
+      box-shadow: 0 12px 32px rgba(251, 113, 133, 0.25);
       animation: alertPulse 2.4s infinite;
     }
     @keyframes alertPulse {
@@ -286,7 +349,8 @@
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
       background: var(--surface); backdrop-filter: blur(18px);
       border: 1px solid var(--border); border-radius: 18px; padding: 11px 10px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.07);
+      transition: transform 0.25s ease, opacity 0.25s ease;
     }
     .tele-cell { text-align: center; border-right: 1px solid var(--border); }
     .tele-cell:last-child { border-right: none; }
@@ -299,20 +363,34 @@
 
     /* Tab Panes */
     .tab-pane { display: none; flex-direction: column; gap: 16px; }
-    .tab-pane.active { display: flex; animation: paneFade 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+    .tab-pane.active { display: flex; animation: paneFade 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes paneFade {
-      from { opacity: 0; transform: translateY(8px); }
+      from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* 3D Holographic Podium */
+    /* 3D Holographic Podium with Scroll-Linked Depth Parallax */
     .podium-stage {
       display: grid; grid-template-columns: 1fr 1.16fr 1fr; align-items: end; gap: 9px;
-      padding-top: 10px; perspective: 900px;
+      padding-top: 10px; perspective: 1000px;
+      transform-origin: center top;
+      will-change: transform, opacity;
     }
+    @supports (animation-timeline: scroll()) {
+      .podium-stage {
+        animation: podiumScrollDepth linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0px 260px;
+      }
+      @keyframes podiumScrollDepth {
+        from { transform: translateY(0) scale(1) rotateX(0deg); opacity: 1; filter: blur(0px); }
+        to { transform: translateY(28px) scale(0.91) rotateX(10deg); opacity: 0.35; filter: blur(1.5px); }
+      }
+    }
+
     .podium-card {
       position: relative; overflow: hidden;
-      background: var(--surface); backdrop-filter: blur(18px);
+      background: var(--surface); backdrop-filter: blur(20px);
       border: 1px solid var(--border); border-radius: 22px;
       padding: 14px 8px 14px;
       display: flex; flex-direction: column; align-items: center; gap: 7px;
@@ -323,22 +401,22 @@
     }
     .podium-card::before {
       content: ""; position: absolute; inset: 0; pointer-events: none;
-      background: radial-gradient(circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.22), transparent 65%);
-      opacity: 0.75;
+      background: radial-gradient(circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.24), transparent 65%);
+      opacity: 0.8;
     }
     .podium-card.rank-1 {
-      background: linear-gradient(175deg, rgba(251, 191, 36, 0.22) 0%, rgba(13, 20, 36, 0.86) 85%);
-      border-color: rgba(251, 191, 36, 0.55);
-      box-shadow: 0 14px 36px rgba(251, 191, 36, 0.16);
+      background: linear-gradient(175deg, rgba(251, 191, 36, 0.24) 0%, rgba(12, 19, 36, 0.88) 85%);
+      border-color: rgba(251, 191, 36, 0.6);
+      box-shadow: 0 16px 38px rgba(251, 191, 36, 0.18);
       padding-top: 20px; padding-bottom: 18px;
     }
     .podium-card.rank-2 {
-      background: linear-gradient(175deg, rgba(203, 213, 225, 0.14) 0%, rgba(13, 20, 36, 0.84) 85%);
-      border-color: rgba(203, 213, 225, 0.35);
+      background: linear-gradient(175deg, rgba(203, 213, 225, 0.16) 0%, rgba(12, 19, 36, 0.86) 85%);
+      border-color: rgba(203, 213, 225, 0.38);
     }
     .podium-card.rank-3 {
-      background: linear-gradient(175deg, rgba(217, 119, 6, 0.16) 0%, rgba(13, 20, 36, 0.84) 85%);
-      border-color: rgba(217, 119, 6, 0.4);
+      background: linear-gradient(175deg, rgba(217, 119, 6, 0.18) 0%, rgba(12, 19, 36, 0.86) 85%);
+      border-color: rgba(217, 119, 6, 0.42);
     }
     .rank-crown {
       font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
@@ -380,20 +458,60 @@
       text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted);
     }
 
-    /* Roster List with View Transitions */
-    .roster-list { display: flex; flex-direction: column; gap: 9px; }
+    /* Native Scroll-Driven 3D Card Choreography */
+    .scroll-card {
+      will-change: transform, opacity;
+      transform-style: preserve-3d;
+    }
+    @supports (animation-timeline: view()) {
+      .scroll-card {
+        animation: cardScrollReveal linear both;
+        animation-timeline: view(block);
+        animation-range: entry 0% cover 24%;
+      }
+      @keyframes cardScrollReveal {
+        from {
+          opacity: 0.15;
+          transform: perspective(800px) translateY(32px) scale(0.92) rotateX(-10deg);
+        }
+        to {
+          opacity: 1;
+          transform: perspective(800px) translateY(0px) scale(1) rotateX(0deg);
+        }
+      }
+    }
+    /* JS Observer Fallback for browsers without animation-timeline */
+    @supports not (animation-timeline: view()) {
+      .scroll-card {
+        opacity: 0;
+        transform: translateY(22px) scale(0.95);
+        transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .scroll-card.in-view {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Roster List with Spotlight Border & View Transitions */
+    .roster-list { display: flex; flex-direction: column; gap: 9px; position: relative; z-index: 3; }
     .player-row {
-      background: var(--surface); backdrop-filter: blur(16px);
+      position: relative; overflow: hidden;
+      background: var(--surface); backdrop-filter: blur(18px);
       border: 1px solid var(--border); border-radius: 18px;
-      padding: 11px 14px;
+      padding: 12px 14px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s, transform 0.15s;
     }
+    .player-row::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(240px circle at var(--sx, -200px) var(--sy, -200px), rgba(56, 189, 248, 0.14), transparent 70%);
+    }
     .player-row:active { transform: scale(0.985); }
     .player-row.is-me {
-      border-color: rgba(56, 189, 248, 0.5);
-      background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(13, 20, 36, 0.78));
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.14), rgba(12, 19, 36, 0.82));
     }
     .row-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
     .rank-col { display: flex; flex-direction: column; align-items: center; width: 26px; flex-shrink: 0; }
@@ -406,7 +524,7 @@
       width: 42px; height: 42px; border-radius: 50%; background: #1e293b;
       display: flex; align-items: center; justify-content: center;
       font-family: var(--font-mono); font-size: 0.88rem; font-weight: 800;
-      overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.12);
+      overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.14);
     }
     .player-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
     .player-name {
@@ -418,7 +536,7 @@
     }
     .score-badge {
       font-family: var(--font-mono); font-size: 1.08rem; font-weight: 800;
-      background: rgba(5, 8, 17, 0.65); border: 1px solid var(--border);
+      background: rgba(4, 7, 17, 0.68); border: 1px solid var(--border);
       padding: 6px 12px; border-radius: 12px; color: #fff; flex-shrink: 0;
     }
     .is-me .score-badge { border-color: rgba(56, 189, 248, 0.45); color: var(--ice); }
@@ -432,14 +550,14 @@
     .weapon-pill {
       position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px);
       border-radius: 13px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(2, 132, 199, 0.16));
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(2, 132, 199, 0.16));
       border: 1px solid rgba(56, 189, 248, 0.55);
-      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, border-color 0.25s;
+      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, border-color 0.25s;
       pointer-events: none;
     }
     .weapon-switch.snipe-mode .weapon-pill {
       transform: translateX(100%);
-      background: linear-gradient(135deg, rgba(251, 113, 133, 0.26), rgba(245, 158, 11, 0.18));
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(245, 158, 11, 0.18));
       border-color: rgba(251, 113, 133, 0.65);
     }
     .weapon-opt {
@@ -462,7 +580,7 @@
     .target-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
     .target-card {
       position: relative; overflow: hidden;
-      background: var(--surface); backdrop-filter: blur(16px);
+      background: var(--surface); backdrop-filter: blur(18px);
       border: 1px solid var(--border); border-radius: 22px;
       padding: 18px 12px 15px;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -470,13 +588,13 @@
       transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
     }
     .target-card.locking {
-      transform: scale(0.96);
+      transform: scale(0.95);
       border-color: var(--ice);
-      box-shadow: 0 0 28px var(--ice-glow);
+      box-shadow: 0 0 32px var(--ice-glow);
     }
     .snipe-active .target-card.locking {
       border-color: var(--crimson);
-      box-shadow: 0 0 28px var(--crimson-glow);
+      box-shadow: 0 0 32px var(--crimson-glow);
     }
     .reticle-wrap {
       position: relative; width: 72px; height: 72px;
@@ -511,7 +629,7 @@
     }
     .tl-item {
       position: relative;
-      background: var(--surface); backdrop-filter: blur(16px);
+      background: var(--surface); backdrop-filter: blur(18px);
       border: 1px solid var(--border); border-radius: 16px;
       padding: 12px 14px;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -542,19 +660,19 @@
     .bottom-dock {
       pointer-events: auto; position: relative;
       width: 100%; max-width: 420px;
-      background: rgba(13, 20, 36, 0.85);
-      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(12, 19, 36, 0.86);
+      backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 24px; padding: 5px;
       display: grid; grid-template-columns: repeat(3, 1fr);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75);
     }
     .bottom-dock.spec-mode { grid-template-columns: repeat(2, 1fr); max-width: 300px; }
     .dock-pill {
       position: absolute; top: 5px; bottom: 5px; left: 5px;
       width: calc(33.333% - 3.33px);
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
       border-radius: 19px;
       transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
       pointer-events: none;
@@ -570,16 +688,16 @@
     .dock-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 2.2; }
     .dock-btn.active svg { stroke: var(--ice); }
 
-    /* Player Combat Card Drawer */
+    /* Player Stats Drawer */
     #combatModal {
       position: fixed; inset: 0; z-index: 9200;
-      background: rgba(5, 8, 17, 0.78); backdrop-filter: blur(12px);
+      background: rgba(4, 7, 17, 0.78); backdrop-filter: blur(14px);
       display: none; align-items: flex-end; justify-content: center;
     }
     .combat-sheet {
       width: 100%; max-width: 500px;
       background: linear-gradient(180deg, #131d34 0%, #090e1a 100%);
-      border-top: 1px solid rgba(56, 189, 248, 0.35);
+      border-top: 1px solid rgba(56, 189, 248, 0.38);
       border-radius: 28px 28px 0 0;
       padding: 22px 20px calc(24px + var(--safe-bottom));
       display: flex; flex-direction: column; gap: 16px;
@@ -598,7 +716,7 @@
     }
     .combat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .combat-box {
-      background: rgba(5, 8, 17, 0.65); border: 1px solid var(--border);
+      background: rgba(4, 7, 17, 0.65); border: 1px solid var(--border);
       border-radius: 14px; padding: 12px 8px; text-align: center;
     }
     .combat-num { font-family: var(--font-mono); font-size: 1.2rem; font-weight: 800; color: #fff; }
@@ -606,7 +724,7 @@
 
     /* Crop Modal */
     #cropModal {
-      position: fixed; inset: 0; background: rgba(5, 8, 17, 0.9); z-index: 9500;
+      position: fixed; inset: 0; background: rgba(4, 7, 17, 0.9); z-index: 9500;
       display: none; align-items: center; justify-content: center; padding: 16px;
       backdrop-filter: blur(14px);
     }
@@ -623,7 +741,7 @@
     /* HUD Toast */
     #toast {
       position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%);
-      background: rgba(13, 20, 36, 0.95); border: 1px solid var(--ice); color: #fff;
+      background: rgba(12, 19, 36, 0.96); border: 1px solid var(--ice); color: #fff;
       padding: 10px 18px; border-radius: 999px;
       font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700;
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 20px var(--ice-glow);
@@ -632,14 +750,19 @@
   </style>
 </head>
 <body>
-  <div id="bg-mesh"></div>
+  <div id="bg-mesh">
+    <div class="aurora-blob aurora-1"></div>
+    <div class="aurora-blob aurora-2"></div>
+    <div class="aurora-blob aurora-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
   <canvas id="fxCanvas"></canvas>
   <div id="frostFlash"></div>
 
   <!-- Login Gate -->
   <div id="login-gate">
     <form class="login-card login-stagger" onsubmit="event.preventDefault(); handleAuthSubmit();">
-      <div class="hud-kicker">ARCTIC COMBAT TELEMETRY</div>
+      <div class="hud-kicker">LIVE SCOREBOARD & HIT TRACKER</div>
       <div class="brand-title">SNOWWAR</div>
 
       <div class="auth-tabs">
@@ -669,19 +792,19 @@
   <!-- Crop Modal -->
   <div id="cropModal">
     <div class="crop-card">
-      <div style="font-weight:800; font-size:1.05rem;">CALIBRATE AVATAR</div>
+      <div style="font-weight:800; font-size:1.05rem;">Crop Profile Photo</div>
       <div style="font-size:0.78rem; color:var(--muted); text-align:center;">Drag to center & slide to zoom.</div>
       <canvas id="cropCanvas" width="220" height="220"></canvas>
       <input id="cropZoom" type="range" min="0.2" max="4" step="0.02" value="1" oninput="drawCrop()" />
       <div style="display:flex; gap:8px; width:100%;">
         <button class="btn-ghost" style="flex:1;" onclick="closeCropModal()">Cancel</button>
-        <button class="btn-arena" style="flex:1; padding:12px;" id="saveAvatarBtn" onclick="saveCroppedAvatar()">Deploy</button>
+        <button class="btn-arena" style="flex:1; padding:12px;" id="saveAvatarBtn" onclick="saveCroppedAvatar()">Save</button>
       </div>
       <button class="btn-ghost" style="width:100%; color:var(--crimson); font-size:0.8rem; padding:9px;" onclick="removeAvatar()">Remove Current Photo</button>
     </div>
   </div>
 
-  <!-- Player Combat Card Drawer -->
+  <!-- Player Stats Drawer -->
   <div id="combatModal" onclick="if(event.target===this) closeCombatCard()">
     <div class="combat-sheet" id="combatSheetContent"></div>
   </div>
@@ -690,7 +813,7 @@
 
   <div class="app-shell">
     <!-- Top Header -->
-    <header>
+    <header id="topHeader">
       <div class="brand-lockup">
         <span class="pulse-dot"></span>
         <span class="logo-text">SNOWWAR</span>
@@ -701,12 +824,13 @@
           <span id="headerUsername">Player</span>
         </button>
         <div id="navDropdown">
-          <button id="menuPfpBtn" onclick="triggerAvatarUpload()">Update Avatar</button>
+          <button id="menuPfpBtn" onclick="triggerAvatarUpload()">Change Profile Photo</button>
           <input type="file" id="avatarInput" accept="image/*,.heic,.heif" style="display:none;" onchange="loadCropFile(event)" />
-          <a href="/admin">Command / Admin</a>
-          <button style="color:var(--crimson);" onclick="logout()">Disconnect</button>
+          <a href="/admin">Admin Panel</a>
+          <button style="color:var(--crimson);" onclick="logout()">Sign Out</button>
         </div>
       </div>
+      <div class="scroll-progress-bar"></div>
     </header>
 
     <!-- Main Container -->
@@ -734,7 +858,7 @@
       <section id="tab-standings" class="tab-pane active">
         <div class="podium-stage" id="podiumContainer"></div>
         <div class="sec-head">
-          <span>Active Roster</span>
+          <span>Leaderboard</span>
           <span id="playerCountLabel">0 Players</span>
         </div>
         <div class="roster-list" id="rosterContainer"></div>
@@ -742,11 +866,11 @@
 
       <!-- Tab 2: Log Hit -->
       <section id="tab-log" class="tab-pane">
-        <div class="sec-head"><span>1. Select Impact Class</span></div>
+        <div class="sec-head"><span>1. Select Shot Type</span></div>
         <div class="weapon-switch" id="weaponSwitch">
           <div class="weapon-pill"></div>
           <button class="weapon-opt active" id="btnTypeStandard" onclick="setHitType('standard')">
-            <span>Standard Tag</span>
+            <span>Standard Hit</span>
             <span class="weapon-pts">+1 PT</span>
           </button>
           <button class="weapon-opt" id="btnTypeSnipe" onclick="setHitType('snipe')">
@@ -755,16 +879,16 @@
           </button>
         </div>
 
-        <div class="hold-hint">PRESS & HOLD TARGET FOR 0.6s TO LOCK TAG</div>
+        <div class="hold-hint">PRESS & HOLD PLAYER FOR 0.6s TO LOG HIT</div>
 
-        <div class="sec-head"><span>2. Target Lock</span></div>
+        <div class="sec-head"><span>2. Select Player</span></div>
         <div class="target-grid" id="targetGrid"></div>
       </section>
 
       <!-- Tab 3: Activity Feed -->
       <section id="tab-activity" class="tab-pane">
         <div class="sec-head">
-          <span>Combat Feed</span>
+          <span>Activity Feed</span>
           <span>Live</span>
         </div>
         <div class="timeline" id="feedContainer"></div>
@@ -797,9 +921,31 @@
     let gameSecret = localStorage.getItem("sw_secret") || "";
     let authMode = "login";
     let selectedHitType = "standard";
+    let activeTab = "standings";
     let appState = null;
     let prevRanks = {};
     let displayedScores = {};
+
+    /* --- Scroll Header Morph & IntersectionObserver Reveal Fallback --- */
+    const topHeader = document.getElementById("topHeader");
+    window.addEventListener("scroll", () => {
+      topHeader.classList.toggle("scrolled", window.scrollY > 14);
+    }, { passive: true });
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in-view");
+        }
+      });
+    }, { threshold: 0.08 });
+
+    function observeScrollCards() {
+      document.querySelectorAll(".scroll-card").forEach((el, idx) => {
+        el.style.transitionDelay = `${Math.min(idx * 35, 240)}ms`;
+        revealObserver.observe(el);
+      });
+    }
 
     function authHeaders(extra = {}) {
       const h = { ...extra };
@@ -891,7 +1037,8 @@
       localStorage.removeItem("sw_secret");
       location.reload();
     }
-    /* --- 1. Interactive Blizzard & Ice-Burst Particle Engine --- */
+
+    /* --- Interactive Blizzard & Ice-Burst Particle Engine --- */
     const fxCanvas = document.getElementById("fxCanvas");
     const fxCtx = fxCanvas.getContext("2d");
     let snowFlakes = [];
@@ -919,14 +1066,14 @@
     resizeFx();
 
     function spawnIceBurst(x, y, color = "#38bdf8") {
-      for (let i = 0; i < 26; i++) {
-        const angle = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.3;
-        const speed = 2.5 + Math.random() * 6.5;
+      for (let i = 0; i < 28; i++) {
+        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.3;
+        const speed = 2.5 + Math.random() * 7;
         bursts.push({
           x, y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          size: 2.5 + Math.random() * 3.5,
+          size: 2.5 + Math.random() * 3.8,
           life: 1.0,
           color
         });
@@ -977,7 +1124,7 @@
     }
     requestAnimationFrame(tickFx);
 
-    /* --- 2. Helpers & Navigation --- */
+    /* --- Helpers & Navigation --- */
     function escapeHtml(s) {
       return String(s || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
@@ -1028,6 +1175,8 @@
         document.getElementById(`tab-${tab}`).classList.add("active");
         document.getElementById(`nav-${tab}`).classList.add("active");
         document.getElementById("dockPill").style.transform = `translateX(${idx * 100}%)`;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        observeScrollCards();
       };
 
       if (document.startViewTransition) {
@@ -1066,9 +1215,9 @@
       document.getElementById("btnTypeStandard").classList.toggle("active", type === "standard");
       document.getElementById("btnTypeSnipe").classList.toggle("active", type === "snipe");
       renderTargetGrid();
+      observeScrollCards();
     }
 
-    /* --- 3. Auth & State Sync --- */
     function applyUserChrome() {
       const isSpec = currentUser === "spectator";
       document.getElementById("headerUsername").textContent = isSpec ? "SPECTATOR" : currentUser.toUpperCase();
@@ -1132,7 +1281,7 @@
       const banner = document.getElementById("pendingBanner");
       if (myPending.length > 0) {
         const h = myPending[0];
-        const label = h.hit_type === "snipe" ? "LONG SNIPE (+2 PTS)" : "STANDARD TAG (+1 PT)";
+        const label = h.hit_type === "snipe" ? "LONG SNIPE (+2 PTS)" : "STANDARD HIT (+1 PT)";
         banner.style.display = "flex";
         banner.innerHTML = `
           <div class="alert-header">
@@ -1164,10 +1313,10 @@
       };
       podium.innerHTML = players.length > 0
         ? `${slotHtml(players[1], 2)}${slotHtml(players[0], 1)}${slotHtml(players[2], 3)}`
-        : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:24px;">Waiting for players to enter arena...</div>`;
+        : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:24px;">Waiting for players to join...</div>`;
       bindPodiumTilt();
 
-      // Ranked Roster with View Transition Names
+      // Ranked Roster with Scroll-Driven Reveal + Spotlight Borders
       document.getElementById("playerCountLabel").textContent = `${players.length} Players`;
       const roster = document.getElementById("rosterContainer");
       roster.innerHTML = players.map((p, i) => {
@@ -1180,7 +1329,7 @@
             : `<span class="rank-delta delta-dn">▼${rank - oldR}</span>`;
         }
         return `
-          <div class="player-row ${p.username === currentUser ? 'is-me' : ''}"
+          <div class="player-row scroll-card ${p.username === currentUser ? 'is-me' : ''}"
                style="view-transition-name: row-${escapeHtml(p.username)};"
                onclick="openCombatCard('${escapeHtml(p.username)}')">
             <div class="row-left">
@@ -1207,11 +1356,23 @@
         prevRanks[p.username] = i + 1;
       });
 
+      bindRowSpotlights();
       renderTargetGrid();
       renderTimeline();
+      observeScrollCards();
     }
 
-    /* --- 4. 3D Foil Tilt on Podium Cards --- */
+    function bindRowSpotlights() {
+      document.querySelectorAll(".player-row").forEach(row => {
+        row.addEventListener("pointermove", e => {
+          const r = row.getBoundingClientRect();
+          row.style.setProperty("--sx", `${e.clientX - r.left}px`);
+          row.style.setProperty("--sy", `${e.clientY - r.top}px`);
+        });
+      });
+    }
+
+    /* --- 3D Foil Tilt on Podium Cards --- */
     function bindPodiumTilt() {
       document.querySelectorAll(".podium-card").forEach(card => {
         card.addEventListener("pointermove", e => {
@@ -1230,18 +1391,17 @@
       });
     }
 
-    /* --- 5. Press-and-Hold 0.6s Crosshair Reticle Lock --- */
-    let activeHoldTimer = null;
+    /* --- Press-and-Hold 0.6s Crosshair Reticle Lock --- */
     let activeHoldRaf = null;
 
     function renderTargetGrid() {
       if (!appState) return;
       const targets = (appState.players || []).filter(p => p.username !== currentUser);
       const grid = document.getElementById("targetGrid");
-      const ptsTag = selectedHitType === "snipe" ? "HOLD // +2 SNIPE" : "HOLD // +1 TAG";
+      const ptsTag = selectedHitType === "snipe" ? "HOLD // +2 SNIPE" : "HOLD // +1 HIT";
 
       grid.innerHTML = targets.length > 0 ? targets.map(p => `
-        <div class="target-card" data-target="${escapeHtml(p.username)}">
+        <div class="target-card scroll-card" data-target="${escapeHtml(p.username)}">
           <div class="reticle-wrap">
             <svg class="reticle-svg" viewBox="0 0 72 72">
               <circle class="reticle-track" cx="36" cy="36" r="32"></circle>
@@ -1252,7 +1412,7 @@
           <div class="player-name" style="width:100%; text-align:center;">${escapeHtml(p.username)}</div>
           <div class="target-tag-pill">${ptsTag}</div>
         </div>
-      `).join("") : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:28px;">No other players in arena yet.</div>`;
+      `).join("") : `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:28px;">No other players in game yet.</div>`;
 
       grid.querySelectorAll(".target-card").forEach(card => {
         const target = card.dataset.target;
@@ -1307,7 +1467,7 @@
         body: JSON.stringify({ target, hit_type: selectedHitType })
       });
       if (res.ok) {
-        showToast(`TAG SENT -> ${target.toUpperCase()}`);
+        showToast(`HIT SENT -> ${target.toUpperCase()}`);
         switchTab("activity");
         await refreshState();
       } else {
@@ -1334,7 +1494,7 @@
       }
     }
 
-    /* --- 6. Activity Timeline --- */
+    /* --- Activity Timeline --- */
     function timeAgo(ts) {
       const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
       if (diff < 60) return `${diff}s ago`;
@@ -1350,7 +1510,7 @@
         const verb = h.hit_type === "snipe" ? "sniped" : "tagged";
         const badgeCls = h.status === "confirmed" ? "b-confirmed" : (h.status === "contested" ? "b-contested" : "b-pending");
         return `
-          <div class="tl-item st-${escapeHtml(h.status)}">
+          <div class="tl-item scroll-card st-${escapeHtml(h.status)}">
             <div>
               <div class="tl-text"><b>${escapeHtml(h.attacker)}</b> ${verb} <b>${escapeHtml(h.target)}</b> (+${h.points})</div>
               <div class="tl-meta">${timeAgo(h.created_at)} • ${h.hit_type.toUpperCase()}</div>
@@ -1358,10 +1518,10 @@
             <div class="badge ${badgeCls}">${escapeHtml(h.status)}</div>
           </div>
         `;
-      }).join("") : `<div style="color:var(--muted); text-align:center; padding:24px;">No combat activity logged yet.</div>`;
+      }).join("") : `<div style="color:var(--muted); text-align:center; padding:24px;">No hits logged yet.</div>`;
     }
 
-    /* --- 7. Player Combat Card Drawer --- */
+    /* --- Player Stats Drawer --- */
     function openCombatCard(username) {
       if (!appState) return;
       const p = (appState.players || []).find(x => x.username === username);
@@ -1392,7 +1552,7 @@
           <div class="combat-box"><div class="combat-num">${snipes}</div><div class="combat-lbl">Snipes</div></div>
         </div>
         ${h2hLine}
-        <button class="btn-ghost" style="width:100%;" onclick="closeCombatCard()">Close Dossier</button>
+        <button class="btn-ghost" style="width:100%;" onclick="closeCombatCard()">Close</button>
       `;
       document.getElementById("combatModal").style.display = "flex";
     }
@@ -1401,7 +1561,7 @@
       document.getElementById("combatModal").style.display = "none";
     }
 
-    /* --- 8. Circular Avatar Cropper --- */
+    /* --- Circular Avatar Cropper --- */
     let cropImg = null, cropX = 0, cropY = 0, cropScale = 1, isDragging = false, dragX = 0, dragY = 0;
 
     function triggerAvatarUpload() {
@@ -1494,7 +1654,7 @@
     async function saveCroppedAvatar() {
       if (!cropImg) return;
       const btn = document.getElementById("saveAvatarBtn");
-      btn.textContent = "Deploying...";
+      btn.textContent = "Saving...";
       const out = document.createElement("canvas");
       out.width = 160; out.height = 160;
       out.getContext("2d").drawImage(document.getElementById("cropCanvas"), 0, 0, 160, 160);
@@ -1503,23 +1663,23 @@
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ avatar_data: out.toDataURL("image/jpeg", 0.85) })
       });
-      btn.textContent = "Deploy";
+      btn.textContent = "Save";
       if (res.ok) {
         closeCropModal();
-        showToast("AVATAR DEPLOYED");
+        showToast("PROFILE PHOTO UPDATED");
         await refreshState();
       }
     }
 
     async function removeAvatar() {
       if (!confirm("Remove your profile photo?")) return;
-      const res = await fetch(`/api/avatar`, {
+      const res = await fetch("/api/avatar", {
         method: "DELETE",
         headers: authHeaders()
       });
       if (res.ok) {
         closeCropModal();
-        showToast("AVATAR REMOVED");
+        showToast("PROFILE PHOTO REMOVED");
         await refreshState();
       }
     }
